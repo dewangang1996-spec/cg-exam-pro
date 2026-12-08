@@ -1,502 +1,249 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ShieldCheck,
-  PlusCircle,
-  FileText,
-  Briefcase,
-  Newspaper,
-  Settings,
-  Trash2,
-  CheckCircle2,
-  Lock,
-} from 'lucide-react';
+import { ShieldCheck, Trash2, CheckCircle2, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import {
-  ContentResource,
-  Profile,
-  SiteSettings,
-  TestItem,
-} from '../types/database';
+import { ContentResource, Profile, SiteSettings, TestItem } from '../types/database';
 
-interface AdminPanelPageProps {
+interface Props {
   userProfile: Profile | null;
   settings: SiteSettings;
-  onSettingsUpdated: (settings: SiteSettings) => void;
+  onSettingsUpdated: (s: SiteSettings) => void;
 }
 
-type AdminTab = 'tests' | 'questions' | 'content' | 'settings';
+export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Props) {
+  const [tab, setTab] = useState<'tests' | 'questions' | 'content' | 'settings'>('tests');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
 
-export function AdminPanelPage({
-  userProfile,
-  settings,
-  onSettingsUpdated,
-}: AdminPanelPageProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('tests');
-  const [statusMsg, setStatusMsg] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(false);
-
-  // Tests state
   const [tests, setTests] = useState<TestItem[]>([]);
-  const [testTitle, setTestTitle] = useState('');
-  const [testCategory, setTestCategory] = useState('CGPSC');
-  const [testDuration, setTestDuration] = useState(60);
-  const [testTotalMarks, setTestTotalMarks] = useState(100);
-  const [testNegative, setTestNegative] = useState(0.33);
-  const [testIsPaid, setTestIsPaid] = useState(false);
+  const [title, setTitle] = useState('');
+  const [cat, setCat] = useState('CGPSC');
+  const [dur, setDur] = useState(60);
+  const [marks, setMarks] = useState(100);
+  const [neg, setNeg] = useState(0.33);
+  const [paid, setPaid] = useState(false);
 
-  // Question state
-  const [selectedTestId, setSelectedTestId] = useState('');
-  const [questionText, setQuestionText] = useState('');
-  const [optA, setOptA] = useState('');
-  const [optB, setOptB] = useState('');
-  const [optC, setOptC] = useState('');
-  const [optD, setOptD] = useState('');
-  const [correctOpt, setCorrectOpt] = useState<'A' | 'B' | 'C' | 'D'>('A');
-  const [explanation, setExplanation] = useState('');
+  const [tid, setTid] = useState('');
+  const [qText, setQText] = useState('');
+  const [oA, setOA] = useState('');
+  const [oB, setOB] = useState('');
+  const [oC, setOC] = useState('');
+  const [oD, setOD] = useState('');
+  const [ans, setAns] = useState<'A' | 'B' | 'C' | 'D'>('A');
+  const [exp, setExp] = useState('');
 
-  // Content hub state
-  const [contents, setContents] = useState<ContentResource[]>([]);
-  const [contentType, setContentType] = useState<
-    'vacancy' | 'current-affair' | 'material'
-  >('vacancy');
-  const [contentTitle, setContentTitle] = useState('');
-  const [contentSummary, setContentSummary] = useState('');
-  const [contentUrl, setContentUrl] = useState('');
-  const [contentTag, setContentTag] = useState('CG Vyapam');
+  const [items, setItems] = useState<ContentResource[]>([]);
+  const [cType, setCType] = useState<'vacancy' | 'current-affair' | 'material'>('vacancy');
+  const [cTitle, setCTitle] = useState('');
+  const [cSum, setCSum] = useState('');
+  const [cUrl, setCUrl] = useState('');
+  const [cTag, setCTag] = useState('CG Vyapam');
 
-  // Settings state
-  const [brandName, setBrandName] = useState(settings.brand_name);
-  const [tagline, setTagline] = useState(settings.tagline);
-  const [tickerText, setTickerText] = useState(settings.ticker_text);
-  const [youtubeUrl, setYoutubeUrl] = useState(settings.youtube_url);
-  const [telegramUrl, setTelegramUrl] = useState(settings.telegram_url);
-  const [whatsappUrl, setWhatsappUrl] = useState(settings.whatsapp_url);
-  const [showAds, setShowAds] = useState(settings.show_ads);
+  const [bName, setBName] = useState(settings.brand_name);
+  const [tag, setTag] = useState(settings.tagline);
+  const [tick, setTick] = useState(settings.ticker_text);
+  const [yt, setYt] = useState(settings.youtube_url);
+  const [tg, setTg] = useState(settings.telegram_url);
+  const [wa, setWa] = useState(settings.whatsapp_url);
+  const [ads, setAds] = useState(settings.show_ads);
 
-  useEffect(() => {
-    if (userProfile?.role === 'admin') {
-      loadTests();
-      loadContents();
+  const notify = (t: string) => { setMsg(t); setTimeout(() => setMsg(''), 3500); };
+
+  const fetchAll = async () => {
+    const { data: t } = await supabase.from('tests').select('*').order('created_at', { ascending: false });
+    if (t) {
+      setTests(t as TestItem[]);
+      if (t.length && !tid) setTid(t[0].id);
     }
-  }, [userProfile]);
-
-  const showToast = (msg: string) => {
-    setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(''), 4000);
+    const { data: c } = await supabase.from('content_resources').select('*').order('created_at', { ascending: false });
+    if (c) setItems(c as ContentResource[]);
   };
 
-  const loadTests = async () => {
-    const { data } = await supabase
-      .from('tests')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (data) {
-      const list = data as TestItem[];
-      setTests(list);
-      if (list.length > 0 && !selectedTestId) {
-        setSelectedTestId(list[0].id);
-      }
-    }
-  };
-
-  const loadContents = async () => {
-    const { data } = await supabase
-      .from('content_resources')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (data) setContents(data as ContentResource[]);
-  };
+  useEffect(() => { if (userProfile?.role === 'admin') fetchAll(); }, [userProfile]);
 
   if (!userProfile || userProfile.role !== 'admin') {
     return (
-      <div className="max-w-lg mx-auto my-12 bg-white dark:bg-slate-900 rounded-2xl p-8 text-center border border-slate-200 dark:border-slate-800 shadow-sm">
-        <Lock className="w-12 h-12 text-amber-500 mx-auto mb-3" />
-        <h2 className="text-xl font-bold mb-2">केवल Admin के लिए सुरक्षित</h2>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          इस पेज को खोलने के लिए आपके अकाउंट का रोल <strong>admin</strong> होना
-          आवश्यक है।
-        </p>
+      <div className="max-w-md mx-auto my-12 bg-white dark:bg-slate-900 p-8 rounded-2xl text-center border dark:border-slate-800">
+        <Lock className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+        <h2 className="text-lg font-bold">केवल Admin के लिए सुरक्षित</h2>
       </div>
     );
   }
 
-  const handleCreateTest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!testTitle.trim()) return;
-    setLoading(true);
-    const { error } = await supabase.from('tests').insert([
-      {
-        title: testTitle.trim(),
-        category: testCategory,
-        duration_minutes: Number(testDuration),
-        total_marks: Number(testTotalMarks),
-        negative_marking: Number(testNegative),
-        is_paid: testIsPaid,
-        is_published: true,
-      },
-    ]);
-    setLoading(false);
-    if (error) {
-      showToast('त्रुटि: ' + error.message);
-    } else {
-      setTestTitle('');
-      showToast('नया मॉक टेस्ट सफलतापूर्वक जुड़ गया!');
-      loadTests();
-    }
+  const addTest = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    const { error } = await supabase.from('tests').insert([{
+      title: title.trim(), category: cat, duration_minutes: Number(dur),
+      total_marks: Number(marks), negative_marking: Number(neg), is_paid: paid, is_published: true
+    }]);
+    setBusy(false);
+    if (error) notify(error.message); else { setTitle(''); notify('टेस्ट जुड़ गया!'); fetchAll(); }
   };
 
-  const handleDeleteTest = async (id: string) => {
-    const { error } = await supabase.from('tests').delete().eq('id', id);
-    if (!error) {
-      showToast('टेस्ट हटा दिया गया।');
-      loadTests();
-    }
+  const addQ = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!tid) return; setBusy(true);
+    const { error } = await supabase.from('questions').insert([{
+      test_id: tid, question_text: qText.trim(), option_a: oA.trim(), option_b: oB.trim(),
+      option_c: oC.trim(), option_d: oD.trim(), correct_option: ans, explanation: exp.trim(), marks: 1
+    }]);
+    setBusy(false);
+    if (error) notify(error.message); else { setQText(''); setOA(''); setOB(''); setOC(''); setOD(''); setExp(''); notify('प्रश्न जुड़ गया!'); }
   };
 
-  const handleAddQuestion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTestId || !questionText.trim()) return;
-    setLoading(true);
-    const { error } = await supabase.from('questions').insert([
-      {
-        test_id: selectedTestId,
-        question_text: questionText.trim(),
-        option_a: optA.trim(),
-        option_b: optB.trim(),
-        option_c: optC.trim(),
-        option_d: optD.trim(),
-        correct_option: correctOpt,
-        explanation: explanation.trim(),
-        marks: 1,
-      },
-    ]);
-    setLoading(false);
-    if (error) {
-      showToast('त्रुटि: ' + error.message);
-    } else {
-      setQuestionText('');
-      setOptA('');
-      setOptB('');
-      setOptC('');
-      setOptD('');
-      setExplanation('');
-      showToast('प्रश्न सफलतापूर्वक टेस्ट में जुड़ गया!');
-    }
+  const addContent = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    const { error } = await supabase.from('content_resources').insert([{
+      type: cType, title: cTitle.trim(), summary: cSum.trim(), external_url: cUrl.trim() || '#', tag: cTag.trim()
+    }]);
+    setBusy(false);
+    if (error) notify(error.message); else { setCTitle(''); setCSum(''); setCUrl(''); notify('पोस्ट प्रकाशित!'); fetchAll(); }
   };
 
-  const handleAddContent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contentTitle.trim()) return;
-    setLoading(true);
-    const { error } = await supabase.from('content_resources').insert([
-      {
-        type: contentType,
-        title: contentTitle.trim(),
-        summary: contentSummary.trim(),
-        external_url: contentUrl.trim() || '#',
-        tag: contentTag.trim(),
-      },
-    ]);
-    setLoading(false);
-    if (error) {
-      showToast('त्रुटि: ' + error.message);
-    } else {
-      setContentTitle('');
-      setContentSummary('');
-      setContentUrl('');
-      showToast('नई पोस्ट/PDF सफलतापूर्वक प्रकाशित हो गई!');
-      loadContents();
-    }
+  const saveSet = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    const upd: SiteSettings = { ...settings, brand_name: bName, tagline: tag, ticker_text: tick, youtube_url: yt, telegram_url: tg, whatsapp_url: wa, show_ads: ads };
+    const { error } = await supabase.from('site_settings').upsert(upd, { onConflict: 'id' });
+    setBusy(false);
+    if (error) notify(error.message); else { onSettingsUpdated(upd); notify('सेटिंग्स सेव!'); }
   };
 
-  const handleDeleteContent = async (id: string) => {
-    const { error } = await supabase
-      .from('content_resources')
-      .delete()
-      .eq('id', id);
-    if (!error) {
-      showToast('पोस्ट हटा दी गई।');
-      loadContents();
-    }
-  };
-
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    const updated: SiteSettings = {
-      ...settings,
-      brand_name: brandName.trim() || 'CG Exam Pro',
-      tagline: tagline.trim(),
-      ticker_text: tickerText.trim(),
-      youtube_url: youtubeUrl.trim(),
-      telegram_url: telegramUrl.trim(),
-      whatsapp_url: whatsappUrl.trim(),
-      show_ads: showAds,
-    };
-    const { error } = await supabase
-      .from('site_settings')
-      .upsert(updated, { onConflict: 'id' });
-    setLoading(false);
-    if (error) {
-      showToast('त्रुटि: ' + error.message);
-    } else {
-      onSettingsUpdated(updated);
-      showToast('वेबसाइट सेटिंग्स सेव हो गईं!');
-    }
-  };
+  const inp = 'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm';
 
   return (
-    <div className="pb-16 space-y-6">
-      <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white rounded-2xl p-6 shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="w-9 h-9 shrink-0" />
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold">
-              Admin कंट्रोल पैनल
-            </h1>
-            <p className="text-xs sm:text-sm text-amber-100">
-              मोबाइल से टेस्ट सीरीज, प्रश्न, वैकेंसी, PDF और वेबसाइट सेटिंग्स
-              प्रबंधित करें
-            </p>
-          </div>
+    <div className="pb-16 space-y-5">
+      <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white rounded-2xl p-5 flex items-center gap-3">
+        <ShieldCheck className="w-8 h-8" />
+        <div>
+          <h1 className="text-xl font-bold">Admin कंट्रोल पैनल</h1>
+          <p className="text-xs text-amber-100">टेस्ट, प्रश्न, वैकेंसी, PDF और सेटिंग्स प्रबंधित करें</p>
         </div>
       </div>
 
-      {statusMsg && (
-        <div className="bg-emerald-600 text-white px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2 shadow">
-          <CheckCircle2 className="w-5 h-5 shrink-0" />
-          <span>{statusMsg}</span>
+      {msg && (
+        <div className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" /><span>{msg}</span>
         </div>
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('tests')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
-            activeTab === 'tests'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-          }`}
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>टेस्ट बनाएं</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('questions')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
-            activeTab === 'questions'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>प्रश्न जोड़ें</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('content')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
-            activeTab === 'content'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-          }`}
-        >
-          <Briefcase className="w-4 h-4" />
-          <span>वैकेंसी / PDF</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('settings')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
-            activeTab === 'settings'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-          <span>साइट सेटिंग्स</span>
-        </button>
+        {(['tests', 'questions', 'content', 'settings'] as const).map((k) => (
+          <button key={k} type="button" onClick={() => setTab(k)}
+            className={`py-2 px-3 rounded-xl text-sm font-semibold border ${tab === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 dark:border-slate-800'}`}>
+            {k === 'tests' ? 'टेस्ट बनाएं' : k === 'questions' ? 'प्रश्न जोड़ें' : k === 'content' ? 'वैकेंसी / PDF' : 'साइट सेटिंग्स'}
+          </button>
+        ))}
       </div>
 
-      {activeTab === 'tests' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <form
-            onSubmit={handleCreateTest}
-            className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4"
-          >
-            <h2 className="font-bold text-lg">नया मॉक टेस्ट तैयार करें</h2>
-            <div>
-              <label className="block text-xs font-semibold mb-1">
-                टेस्ट का नाम
-              </label>
-              <input
-                type="text"
-                required
-                value={testTitle}
-                onChange={(e) => setTestTitle(e.target.value)}
-                placeholder="जैसे: CGPSC Prelims Full Mock Test - 01"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
-              />
+      {tab === 'tests' && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <form onSubmit={addTest} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3">
+            <h2 className="font-bold">नया मॉक टेस्ट</h2>
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="टेस्ट का नाम" className={inp} />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={cat} onChange={(e) => setCat(e.target.value)} className={inp}>
+                <option value="CGPSC">CGPSC</option>
+                <option value="CG Vyapam">CG Vyapam</option>
+                <option value="Shikshak Bharti">शिक्षक भर्ती</option>
+                <option value="CG GK Special">छत्तीसगढ़ GK</option>
+              </select>
+              <input type="number" value={dur} onChange={(e) => setDur(Number(e.target.value))} placeholder="मिनट" className={inp} />
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  परीक्षा वर्ग
-                </label>
-                <select
-                  value={testCategory}
-                  onChange={(e) => setTestCategory(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                >
-                  <option value="CGPSC">CGPSC</option>
-                  <option value="CG Vyapam">CG Vyapam</option>
-                  <option value="Shikshak Bharti">शिक्षक भर्ती</option>
-                  <option value="Hostel Warden">छात्रावास अधीक्षक</option>
-                  <option value="CG GK Special">छत्तीसगढ़ GK</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  समय (मिनट में)
-                </label>
-                <input
-                  type="number"
-                  min={5}
-                  value={testDuration}
-                  onChange={(e) => setTestDuration(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
-                />
-              </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" value={marks} onChange={(e) => setMarks(Number(e.target.value))} placeholder="कुल अंक" className={inp} />
+              <input type="number" step="0.01" value={neg} onChange={(e) => setNeg(Number(e.target.value))} placeholder="नेगेटिव" className={inp} />
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  कुल अंक
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={testTotalMarks}
-                  onChange={(e) => setTestTotalMarks(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  नेगेटिव मार्किंग
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  value={testNegative}
-                  onChange={(e) => setTestNegative(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={testIsPaid}
-                onChange={(e) => setTestIsPaid(e.target.checked)}
-              />
-              <span>केवल Premium / Paid छात्रों के लिए</span>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+              <span>केवल Paid छात्रों के लिए</span>
             </label>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm"
-            >
-              {loading ? 'सेव हो रहा है...' : 'टेस्ट प्रकाशित करें'}
+            <button disabled={busy} className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm">
+              {busy ? 'सेव हो रहा है...' : 'टेस्ट प्रकाशित करें'}
             </button>
           </form>
 
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-            <h2 className="font-bold text-lg">
-              उपलब्ध टेस्ट ({tests.length})
-            </h2>
-            {tests.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                अभी कोई टेस्ट नहीं बनाया गया है।
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-96 overflow-y-auto">
-                {tests.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-sm"
-                  >
-                    <div>
-                      <div className="font-semibold">{t.title}</div>
-                      <div className="text-xs text-slate-500">
-                        {t.category} • {t.duration_minutes} मिनट •{' '}
-                        {t.is_paid ? 'Paid' : 'Free'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTest(t.id)}
-                      className="p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-lg"
-                      title="हटाएं"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2">
+            <h2 className="font-bold">उपलब्ध टेस्ट ({tests.length})</h2>
+            {tests.map((t) => (
+              <div key={t.id} className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm">
+                <div><div className="font-semibold">{t.title}</div><div className="text-xs text-slate-500">{t.category} • {t.duration_minutes}m</div></div>
+                <button type="button" onClick={async () => { await supabase.from('tests').delete().eq('id', t.id); fetchAll(); }} className="text-rose-600 p-1.5"><Trash2 className="w-4 h-4" /></button>
               </div>
-            )}
+            ))}
           </div>
         </div>
       )}
 
-      {activeTab === 'questions' && (
-        <form
-          onSubmit={handleAddQuestion}
-          className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-w-3xl"
-        >
-          <h2 className="font-bold text-lg">टेस्ट में नया प्रश्न जोड़ें</h2>
-
-          <div>
-            <label className="block text-xs font-semibold mb-1">
-              टेस्ट चुनें
-            </label>
-            <select
-              value={selectedTestId}
-              onChange={(e) => setSelectedTestId(e.target.value)}
-              required
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-            >
-              <option value="">-- पहले टेस्ट चुनें --</option>
-              {tests.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title} ({t.category})
-                </option>
-              ))}
+      {tab === 'questions' && (
+        <form onSubmit={addQ} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3 max-w-2xl">
+          <h2 className="font-bold">नया प्रश्न जोड़ें</h2>
+          <select required value={tid} onChange={(e) => setTid(e.target.value)} className={inp}>
+            <option value="">-- टेस्ट चुनें --</option>
+            {tests.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+          </select>
+          <textarea rows={2} required value={qText} onChange={(e) => setQText(e.target.value)} placeholder="प्रश्न लिखें..." className={inp} />
+          <div className="grid sm:grid-cols-2 gap-2">
+            <input required value={oA} onChange={(e) => setOA(e.target.value)} placeholder="विकल्प A" className={inp} />
+            <input required value={oB} onChange={(e) => setOB(e.target.value)} placeholder="विकल्प B" className={inp} />
+            <input required value={oC} onChange={(e) => setOC(e.target.value)} placeholder="विकल्प C" className={inp} />
+            <input required value={oD} onChange={(e) => setOD(e.target.value)} placeholder="विकल्प D" className={inp} />
+          </div>
+          <div className="grid sm:grid-cols-3 gap-2">
+            <select value={ans} onChange={(e) => setAns(e.target.value as 'A' | 'B' | 'C' | 'D')} className={inp}>
+              <option value="A">सही: A</option><option value="B">सही: B</option><option value="C">सही: C</option><option value="D">सही: D</option>
             </select>
+            <input value={exp} onChange={(e) => setExp(e.target.value)} placeholder="व्याख्या (वैकल्पिक)" className={`${inp} sm:col-span-2`} />
           </div>
+          <button disabled={busy} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm">प्रश्न जोड़ें</button>
+        </form>
+      )}
 
-          <div>
-            <label className="block text-xs font-semibold mb-1">
-              प्रश्न लिखें
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={questionText}
-              onChange={(e) => setQuestionText(e.target.value)}
-              placeholder="यहाँ प्रश्न टाइप या पेस्ट करें..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
-            />
+      {tab === 'content' && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <form onSubmit={addContent} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3">
+            <h2 className="font-bold">वैकेंसी / करेंट अफेयर्स / PDF डालें</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={cType} onChange={(e) => setCType(e.target.value as 'vacancy' | 'current-affair' | 'material')} className={inp}>
+                <option value="vacancy">सरकारी वैकेंसी</option>
+                <option value="current-affair">करेंट अफेयर्स</option>
+                <option value="material">स्टडी PDF</option>
+              </select>
+              <input value={cTag} onChange={(e) => setCTag(e.target.value)} placeholder="विभाग/टैग" className={inp} />
+            </div>
+            <input required value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder="शीर्षक" className={inp} />
+            <textarea rows={2} required value={cSum} onChange={(e) => setCSum(e.target.value)} placeholder="संक्षिप्त विवरण" className={inp} />
+            <input value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="PDF या आवेदन लिंक (https://...)" className={inp} />
+            <button disabled={busy} className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm">प्रकाशित करें</button>
+          </form>
+
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2">
+            <h2 className="font-bold">प्रकाशित पोस्ट ({items.length})</h2>
+            {items.map((it) => (
+              <div key={it.id} className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm">
+                <div><div className="font-semibold">{it.title}</div><div className="text-xs text-slate-500">{it.type} • {it.tag}</div></div>
+                <button type="button" onClick={async () => { await supabase.from('content_resources').delete().eq('id', it.id); fetchAll(); }} className="text-rose-600 p-1.5"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            ))}
           </div>
+        </div>
+      )}
 
-          <div className="grid grid-cols-1
+      {tab === 'settings' && (
+        <form onSubmit={saveSet} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3 max-w-xl">
+          <h2 className="font-bold">वेबसाइट सेटिंग्स</h2>
+          <input value={bName} onChange={(e) => setBName(e.target.value)} placeholder="वेबसाइट नाम" className={inp} />
+          <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="टैगलाइन" className={inp} />
+          <input value={tick} onChange={(e) => setTick(e.target.value)} placeholder="सूचना पट्टी (Ticker)" className={inp} />
+          <input value={yt} onChange={(e) => setYt(e.target.value)} placeholder="YouTube URL" className={inp} />
+          <input value={tg} onChange={(e) => setTg(e.target.value)} placeholder="Telegram URL" className={inp} />
+          <input value={wa} onChange={(e) => setWa(e.target.value)} placeholder="WhatsApp URL" className={inp} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
+            <span>विज्ञापन दिखाएं</span>
+          </label>
+          <button disabled={busy} className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm">सेव करें</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export default AdminPanelPage;
