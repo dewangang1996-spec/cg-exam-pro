@@ -2,130 +2,119 @@ import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   PlusCircle,
-  Trash2,
-  BookOpen,
+  FileText,
   Briefcase,
   Newspaper,
-  FileText,
   Settings,
+  Trash2,
   CheckCircle2,
-  Upload,
+  Lock,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
-  CurrentAffairItem,
+  ContentResource,
   Profile,
   SiteSettings,
-  StudyMaterialItem,
   TestItem,
-  TestType,
-  VacancyItem,
 } from '../types/database';
 
 interface AdminPanelPageProps {
   userProfile: Profile | null;
   settings: SiteSettings;
-  onSettingsUpdated: (s: SiteSettings) => void;
+  onSettingsUpdated: (settings: SiteSettings) => void;
 }
 
-type AdminTab = 'tests' | 'vacancies' | 'ca' | 'materials' | 'settings';
+type AdminTab = 'tests' | 'questions' | 'content' | 'settings';
 
-export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({
+export function AdminPanelPage({
   userProfile,
   settings,
   onSettingsUpdated,
-}) => {
-  const [tab, setTab] = useState<AdminTab>('tests');
-  const [statusMsg, setStatusMsg] = useState('');
+}: AdminPanelPageProps) {
+  const [activeTab, setActiveTab] = useState<AdminTab>('tests');
+  const [statusMsg, setStatusMsg] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
 
+  // Tests state
   const [tests, setTests] = useState<TestItem[]>([]);
   const [testTitle, setTestTitle] = useState('');
-  const [examCategory, setExamCategory] = useState('CG Vyapam');
-  const [testSubject, setTestSubject] = useState('सामान्य अध्ययन');
-  const [testType, setTestType] = useState<TestType>('Full Length Test');
-  const [durationMinutes, setDurationMinutes] = useState(30);
-  const [marksPerQ, setMarksPerQ] = useState(1);
-  const [negativeMarks, setNegativeMarks] = useState(0.25);
-  const [cutoffUR, setCutoffUR] = useState(65);
-  const [cutoffOBC, setCutoffOBC] = useState(60);
-  const [cutoffSC, setCutoffSC] = useState(52);
-  const [cutoffST, setCutoffST] = useState(48);
+  const [testCategory, setTestCategory] = useState('CGPSC');
+  const [testDuration, setTestDuration] = useState(60);
+  const [testTotalMarks, setTestTotalMarks] = useState(100);
+  const [testNegative, setTestNegative] = useState(0.33);
+  const [testIsPaid, setTestIsPaid] = useState(false);
 
+  // Question state
   const [selectedTestId, setSelectedTestId] = useState('');
-  const [qSubject, setQSubject] = useState('छत्तीसगढ़ सामान्य ज्ञान');
-  const [qText, setQText] = useState('');
+  const [questionText, setQuestionText] = useState('');
   const [optA, setOptA] = useState('');
   const [optB, setOptB] = useState('');
   const [optC, setOptC] = useState('');
   const [optD, setOptD] = useState('');
-  const [correctOpt, setCorrectOpt] = useState(0);
+  const [correctOpt, setCorrectOpt] = useState<'A' | 'B' | 'C' | 'D'>('A');
   const [explanation, setExplanation] = useState('');
-  const [bulkJson, setBulkJson] = useState('');
 
-  const [vacancies, setVacancies] = useState<VacancyItem[]>([]);
-  const [vTitle, setVTitle] = useState('');
-  const [vDept, setVDept] = useState('');
-  const [vBoard, setVBoard] = useState('CG Vyapam');
-  const [vPosts, setVPosts] = useState('');
-  const [vQual, setVQual] = useState('');
-  const [vLastDate, setVLastDate] = useState('');
-  const [vApplyLink, setVApplyLink] = useState('');
-  const [vPdfUrl, setVPdfUrl] = useState('');
+  // Content hub state
+  const [contents, setContents] = useState<ContentResource[]>([]);
+  const [contentType, setContentType] = useState<
+    'vacancy' | 'current-affair' | 'material'
+  >('vacancy');
+  const [contentTitle, setContentTitle] = useState('');
+  const [contentSummary, setContentSummary] = useState('');
+  const [contentUrl, setContentUrl] = useState('');
+  const [contentTag, setContentTag] = useState('CG Vyapam');
 
-  const [caList, setCaList] = useState<CurrentAffairItem[]>([]);
-  const [caCategory, setCaCategory] = useState('छत्तीसगढ़ विशेष');
-  const [caHeadline, setCaHeadline] = useState('');
-  const [caSummary, setCaSummary] = useState('');
-  const [caDetail, setCaDetail] = useState('');
-
-  const [materials, setMaterials] = useState<StudyMaterialItem[]>([]);
-  const [mTitle, setMTitle] = useState('');
-  const [mCat, setMCat] = useState('CG Vyapam');
-  const [mSubject, setMSubject] = useState('सामान्य अध्ययन');
-  const [mType, setMType] = useState<StudyMaterialItem['material_type']>('PDF Notes');
-  const [mUrl, setMUrl] = useState('');
-  const [uploadingPdf, setUploadingPdf] = useState(false);
-
-  const [siteForm, setSiteForm] = useState<SiteSettings>(settings);
+  // Settings state
+  const [brandName, setBrandName] = useState(settings.brand_name);
+  const [tagline, setTagline] = useState(settings.tagline);
+  const [tickerText, setTickerText] = useState(settings.ticker_text);
+  const [youtubeUrl, setYoutubeUrl] = useState(settings.youtube_url);
+  const [telegramUrl, setTelegramUrl] = useState(settings.telegram_url);
+  const [whatsappUrl, setWhatsappUrl] = useState(settings.whatsapp_url);
+  const [showAds, setShowAds] = useState(settings.show_ads);
 
   useEffect(() => {
-    setSiteForm(settings);
-  }, [settings]);
+    if (userProfile?.role === 'admin') {
+      loadTests();
+      loadContents();
+    }
+  }, [userProfile]);
 
-  const notify = (msg: string) => {
+  const showToast = (msg: string) => {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(''), 4000);
   };
 
-  const loadAllAdminData = async () => {
-    const [tRes, vRes, caRes, mRes] = await Promise.all([
-      supabase.from('tests').select('*').order('created_at', { ascending: false }),
-      supabase.from('vacancies').select('*').order('created_at', { ascending: false }),
-      supabase.from('current_affairs').select('*').order('post_date', { ascending: false }),
-      supabase.from('study_materials').select('*').order('created_at', { ascending: false }),
-    ]);
-    if (tRes.data) {
-      const list = tRes.data as TestItem[];
+  const loadTests = async () => {
+    const { data } = await supabase
+      .from('tests')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (data) {
+      const list = data as TestItem[];
       setTests(list);
-      if (list.length > 0 && !selectedTestId) setSelectedTestId(list[0].id);
+      if (list.length > 0 && !selectedTestId) {
+        setSelectedTestId(list[0].id);
+      }
     }
-    if (vRes.data) setVacancies(vRes.data as VacancyItem[]);
-    if (caRes.data) setCaList(caRes.data as CurrentAffairItem[]);
-    if (mRes.data) setMaterials(mRes.data as StudyMaterialItem[]);
   };
 
-  useEffect(() => {
-    if (userProfile?.role === 'admin') {
-      loadAllAdminData();
-    }
-  }, [userProfile]);
+  const loadContents = async () => {
+    const { data } = await supabase
+      .from('content_resources')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (data) setContents(data as ContentResource[]);
+  };
 
   if (!userProfile || userProfile.role !== 'admin') {
     return (
-      <div className="max-w-md mx-auto p-6 rounded-2xl bg-white dark:bg-slate-900 border border-red-200 text-center space-y-2">
-        <h2 className="text-lg font-extrabold text-red-600">केवल Admin के लिए सुरक्षित क्षेत्र</h2>
-        <p className="text-xs text-slate-500">
-          यदि आप वेबसाइट के मालिक हैं, तो Supabase के profiles टेबल में अपनी ईमेल का role &quot;admin&quot; सेट करें।
+      <div className="max-w-lg mx-auto my-12 bg-white dark:bg-slate-900 rounded-2xl p-8 text-center border border-slate-200 dark:border-slate-800 shadow-sm">
+        <Lock className="w-12 h-12 text-amber-500 mx-auto mb-3" />
+        <h2 className="text-xl font-bold mb-2">केवल Admin के लिए सुरक्षित</h2>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          इस पेज को खोलने के लिए आपके अकाउंट का रोल <strong>admin</strong> होना
+          आवश्यक है।
         </p>
       </div>
     );
@@ -133,407 +122,381 @@ export const AdminPanelPage: React.FC<AdminPanelPageProps> = ({
 
   const handleCreateTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { data, error } = await supabase
-      .from('tests')
-      .insert({
+    if (!testTitle.trim()) return;
+    setLoading(true);
+    const { error } = await supabase.from('tests').insert([
+      {
         title: testTitle.trim(),
-        exam_category: examCategory,
-        subject: testSubject,
-        test_type: testType,
-        duration_minutes: Number(durationMinutes),
-        marks_per_question: Number(marksPerQ),
-        negative_marks: Number(negativeMarks),
-        is_free: true,
+        category: testCategory,
+        duration_minutes: Number(testDuration),
+        total_marks: Number(testTotalMarks),
+        negative_marking: Number(testNegative),
+        is_paid: testIsPaid,
         is_published: true,
-        estimated_cutoffs: {
-          UR: Number(cutoffUR),
-          OBC: Number(cutoffOBC),
-          SC: Number(cutoffSC),
-          ST: Number(cutoffST),
-        },
-        created_by: userProfile.id,
-      })
-      .select()
-      .single();
-
-    if (!error && data) {
+      },
+    ]);
+    setLoading(false);
+    if (error) {
+      showToast('त्रुटि: ' + error.message);
+    } else {
       setTestTitle('');
-      setSelectedTestId(data.id);
-      notify('नया टेस्ट सफलतापूर्वक बन गया! अब नीचे इसमें प्रश्न जोड़ें।');
-      loadAllAdminData();
+      showToast('नया मॉक टेस्ट सफलतापूर्वक जुड़ गया!');
+      loadTests();
     }
   };
 
-  const syncTestTotals = async (testId: string) => {
-    const testObj = tests.find((t) => t.id === testId);
-    const { count } = await supabase
-      .from('questions')
-      .select('*', { count: 'exact', head: true })
-      .eq('test_id', testId);
-
-    const totalQ = count || 0;
-    const mpq = testObj?.marks_per_question || 1;
-    await supabase
-      .from('tests')
-      .update({ total_questions: totalQ, total_marks: totalQ * mpq })
-      .eq('id', testId);
+  const handleDeleteTest = async (id: string) => {
+    const { error } = await supabase.from('tests').delete().eq('id', id);
+    if (!error) {
+      showToast('टेस्ट हटा दिया गया।');
+      loadTests();
+    }
   };
 
-  const handleAddSingleQuestion = async (e: React.FormEvent) => {
+  const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedTestId) return;
-
-    const testObj = tests.find((t) => t.id === selectedTestId);
-    const { count } = await supabase
-      .from('questions')
-      .select('*', { count: 'exact', head: true })
-      .eq('test_id', selectedTestId);
-
-    const nextNum = (count || 0) + 1;
-    const { data: qData, error: qErr } = await supabase
-      .from('questions')
-      .insert({
+    if (!selectedTestId || !questionText.trim()) return;
+    setLoading(true);
+    const { error } = await supabase.from('questions').insert([
+      {
         test_id: selectedTestId,
-        question_number: nextNum,
-        subject: qSubject,
-        question_text: qText.trim(),
-        options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
-        marks: testObj?.marks_per_question ?? 1,
-        negative_marks: testObj?.negative_marks ?? 0.25,
-      })
-      .select()
-      .single();
-
-    if (!qErr && qData) {
-      await supabase.from('question_solutions').insert({
-        question_id: qData.id,
-        correct_option: Number(correctOpt),
+        question_text: questionText.trim(),
+        option_a: optA.trim(),
+        option_b: optB.trim(),
+        option_c: optC.trim(),
+        option_d: optD.trim(),
+        correct_option: correctOpt,
         explanation: explanation.trim(),
-      });
-
-      await syncTestTotals(selectedTestId);
-      setQText('');
+        marks: 1,
+      },
+    ]);
+    setLoading(false);
+    if (error) {
+      showToast('त्रुटि: ' + error.message);
+    } else {
+      setQuestionText('');
       setOptA('');
       setOptB('');
       setOptC('');
       setOptD('');
       setExplanation('');
-      notify(`प्रश्न #${nextNum} सफलतापूर्वक जुड़ गया!`);
-      loadAllAdminData();
+      showToast('प्रश्न सफलतापूर्वक टेस्ट में जुड़ गया!');
     }
   };
 
-  const handleBulkJsonUpload = async () => {
-    if (!selectedTestId || !bulkJson.trim()) return;
-    try {
-      const parsed = JSON.parse(bulkJson);
-      if (!Array.isArray(parsed)) throw new Error('JSON एक Array [...] होना चाहिए।');
-
-      const testObj = tests.find((t) => t.id === selectedTestId);
-      const { count } = await supabase
-        .from('questions')
-        .select('*', { count: 'exact', head: true })
-        .eq('test_id', selectedTestId);
-
-      let num = (count || 0) + 1;
-      for (const item of parsed) {
-        const { data: qData, error } = await supabase
-          .from('questions')
-          .insert({
-            test_id: selectedTestId,
-            question_number: num++,
-            subject: item.subject || qSubject,
-            question_text: item.question_text,
-            options: item.options,
-            marks: testObj?.marks_per_question ?? 1,
-            negative_marks: testObj?.negative_marks ?? 0.25,
-          })
-          .select()
-          .single();
-
-        if (!error && qData) {
-          await supabase.from('question_solutions').insert({
-            question_id: qData.id,
-            correct_option: Number(item.correct_option ?? 0),
-            explanation: item.explanation || '',
-          });
-        }
-      }
-
-      await syncTestTotals(selectedTestId);
-      setBulkJson('');
-      notify(`${parsed.length} प्रश्न एक साथ सफलतापूर्वक जुड़ गए!`);
-      loadAllAdminData();
-    } catch (err: any) {
-      alert('JSON फॉर्मेट गलत है: ' + err.message);
-    }
-  };
-
-  const handleDeleteTest = async (id: string) => {
-    await supabase.from('tests').delete().eq('id', id);
-    notify('टेस्ट हटाया गया।');
-    loadAllAdminData();
-  };
-
-  const handleCreateVacancy = async (e: React.FormEvent) => {
+  const handleAddContent = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { error } = await supabase.from('vacancies').insert({
-      title: vTitle.trim(),
-      department: vDept.trim(),
-      recruitment_board: vBoard,
-      total_posts: vPosts.trim(),
-      qualification: vQual.trim(),
-      last_date: vLastDate.trim(),
-      apply_link: vApplyLink.trim(),
-      notification_pdf_url: vPdfUrl.trim(),
-      status: 'Active',
-      is_published: true,
-    });
-    if (!error) {
-      setVTitle('');
-      setVDept('');
-      setVPosts('');
-      setVQual('');
-      setVLastDate('');
-      setVApplyLink('');
-      setVPdfUrl('');
-      notify('नई वेकेंसी प्रकाशित हो गई!');
-      loadAllAdminData();
-    }
-  };
-
-  const handleCreateCA = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const { error } = await supabase.from('current_affairs').insert({
-      category: caCategory,
-      headline: caHeadline.trim(),
-      summary: caSummary.trim(),
-      detailed_content: caDetail.trim() || caSummary.trim(),
-      is_published: true,
-    });
-    if (!error) {
-      setCaHeadline('');
-      setCaSummary('');
-      setCaDetail('');
-      notify('करेंट अफेयर्स पोस्ट प्रकाशित हो गया!');
-      loadAllAdminData();
-    }
-  };
-
-  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPdf(true);
-    const filePath = `${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
-    const { error } = await supabase.storage.from('study-materials').upload(filePath, file);
-    if (!error) {
-      const { data } = supabase.storage.from('study-materials').getPublicUrl(filePath);
-      setMUrl(data.publicUrl);
-      notify('PDF फाइल अपलोड हो गई! अब नीचे Save बटन दबाएं।');
+    if (!contentTitle.trim()) return;
+    setLoading(true);
+    const { error } = await supabase.from('content_resources').insert([
+      {
+        type: contentType,
+        title: contentTitle.trim(),
+        summary: contentSummary.trim(),
+        external_url: contentUrl.trim() || '#',
+        tag: contentTag.trim(),
+      },
+    ]);
+    setLoading(false);
+    if (error) {
+      showToast('त्रुटि: ' + error.message);
     } else {
-      alert('अपलोड त्रुटि: ' + error.message);
+      setContentTitle('');
+      setContentSummary('');
+      setContentUrl('');
+      showToast('नई पोस्ट/PDF सफलतापूर्वक प्रकाशित हो गई!');
+      loadContents();
     }
-    setUploadingPdf(false);
   };
 
-  const handleCreateMaterial = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const { error } = await supabase.from('study_materials').insert({
-      title: mTitle.trim(),
-      exam_category: mCat,
-      subject: mSubject,
-      material_type: mType,
-      file_url: mUrl.trim(),
-      is_free: true,
-      is_published: true,
-    });
+  const handleDeleteContent = async (id: string) => {
+    const { error } = await supabase
+      .from('content_resources')
+      .delete()
+      .eq('id', id);
     if (!error) {
-      setMTitle('');
-      setMUrl('');
-      notify('स्टडी मटेरियल प्रकाशित हो गया!');
-      loadAllAdminData();
+      showToast('पोस्ट हटा दी गई।');
+      loadContents();
     }
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { data, error } = await supabase
+    setLoading(true);
+    const updated: SiteSettings = {
+      ...settings,
+      brand_name: brandName.trim() || 'CG Exam Pro',
+      tagline: tagline.trim(),
+      ticker_text: tickerText.trim(),
+      youtube_url: youtubeUrl.trim(),
+      telegram_url: telegramUrl.trim(),
+      whatsapp_url: whatsappUrl.trim(),
+      show_ads: showAds,
+    };
+    const { error } = await supabase
       .from('site_settings')
-      .update({
-        brand_name: siteForm.brand_name,
-        tagline: siteForm.tagline,
-        ticker_text: siteForm.ticker_text,
-        youtube_url: siteForm.youtube_url,
-        telegram_url: siteForm.telegram_url,
-        whatsapp_url: siteForm.whatsapp_url,
-      })
-      .eq('id', 1)
-      .select()
-      .single();
-
-    if (!error && data) {
-      onSettingsUpdated(data as SiteSettings);
-      notify('वेबसाइट सेटिंग्स अपडेट हो गईं!');
+      .upsert(updated, { onConflict: 'id' });
+    setLoading(false);
+    if (error) {
+      showToast('त्रुटि: ' + error.message);
+    } else {
+      onSettingsUpdated(updated);
+      showToast('वेबसाइट सेटिंग्स सेव हो गईं!');
     }
   };
 
   return (
-    <div className="space-y-5 pb-20">
-      <div className="rounded-2xl bg-slate-900 text-white p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-extrabold flex items-center gap-2 text-amber-400">
-            <ShieldCheck className="w-6 h-6" />
-            <span>Master Admin Control Panel</span>
-          </h2>
-          <p className="text-xs text-slate-300 mt-0.5">
-            बिना किसी कोडिंग के सीधे मोबाइल से टेस्ट, प्रश्न, वेकेंसी और PDF अपलोड करें।
-          </p>
+    <div className="pb-16 space-y-6">
+      <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white rounded-2xl p-6 shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <ShieldCheck className="w-9 h-9 shrink-0" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold">
+              Admin कंट्रोल पैनल
+            </h1>
+            <p className="text-xs sm:text-sm text-amber-100">
+              मोबाइल से टेस्ट सीरीज, प्रश्न, वैकेंसी, PDF और वेबसाइट सेटिंग्स
+              प्रबंधित करें
+            </p>
+          </div>
         </div>
       </div>
 
       {statusMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-2 shadow">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+        <div className="bg-emerald-600 text-white px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2 shadow">
+          <CheckCircle2 className="w-5 h-5 shrink-0" />
           <span>{statusMsg}</span>
         </div>
       )}
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {[
-          { key: 'tests' as AdminTab, label: 'Test & Questions', icon: <BookOpen className="w-4 h-4" /> },
-          { key: 'vacancies' as AdminTab, label: 'Vacancy', icon: <Briefcase className="w-4 h-4" /> },
-          { key: 'ca' as AdminTab, label: 'Current Affairs', icon: <Newspaper className="w-4 h-4" /> },
-          { key: 'materials' as AdminTab, label: 'PDF Notes', icon: <FileText className="w-4 h-4" /> },
-          { key: 'settings' as AdminTab, label: 'Site Settings', icon: <Settings className="w-4 h-4" /> },
-        ].map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition ${
-              tab === t.key
-                ? 'bg-blue-700 text-white'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            {t.icon}
-            <span>{t.label}</span>
-          </button>
-        ))}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('tests')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
+            activeTab === 'tests'
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <PlusCircle className="w-4 h-4" />
+          <span>टेस्ट बनाएं</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('questions')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
+            activeTab === 'questions'
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>प्रश्न जोड़ें</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('content')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
+            activeTab === 'content'
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <Briefcase className="w-4 h-4" />
+          <span>वैकेंसी / PDF</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
+            activeTab === 'settings'
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+          <span>साइट सेटिंग्स</span>
+        </button>
       </div>
 
-      {tab === 'tests' && (
-        <div className="space-y-6">
+      {activeTab === 'tests' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form
             onSubmit={handleCreateTest}
-            className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4"
+            className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4"
           >
-            <h3 className="font-extrabold text-base flex items-center gap-2">
-              <PlusCircle className="w-5 h-5 text-blue-700" />
-              <span>1. नया ऑनलाइन टेस्ट बनाएं</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <h2 className="font-bold text-lg">नया मॉक टेस्ट तैयार करें</h2>
+            <div>
+              <label className="block text-xs font-semibold mb-1">
+                टेस्ट का नाम
+              </label>
               <input
+                type="text"
                 required
                 value={testTitle}
                 onChange={(e) => setTestTitle(e.target.value)}
-                placeholder="टेस्ट का नाम (जैसे: CG Vyapam मॉक टेस्ट - 01)"
-                className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
+                placeholder="जैसे: CGPSC Prelims Full Mock Test - 01"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
               />
-              <select
-                value={examCategory}
-                onChange={(e) => setExamCategory(e.target.value)}
-                className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-              >
-                <option value="CG Vyapam">CG Vyapam</option>
-                <option value="CGPSC">CGPSC</option>
-                <option value="CG TET / CTET">CG TET / CTET</option>
-                <option value="Railway & SSC">Railway & SSC</option>
-              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  परीक्षा वर्ग
+                </label>
+                <select
+                  value={testCategory}
+                  onChange={(e) => setTestCategory(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                >
+                  <option value="CGPSC">CGPSC</option>
+                  <option value="CG Vyapam">CG Vyapam</option>
+                  <option value="Shikshak Bharti">शिक्षक भर्ती</option>
+                  <option value="Hostel Warden">छात्रावास अधीक्षक</option>
+                  <option value="CG GK Special">छत्तीसगढ़ GK</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  समय (मिनट में)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  value={testDuration}
+                  onChange={(e) => setTestDuration(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  कुल अंक
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={testTotalMarks}
+                  onChange={(e) => setTestTotalMarks(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  नेगेटिव मार्किंग
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={testNegative}
+                  onChange={(e) => setTestNegative(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input
-                value={testSubject}
-                onChange={(e) => setTestSubject(e.target.value)}
-                placeholder="मुख्य विषय"
-                className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
+                type="checkbox"
+                checked={testIsPaid}
+                onChange={(e) => setTestIsPaid(e.target.checked)}
               />
-              <select
-                value={testType}
-                onChange={(e) => setTestType(e.target.value as TestType)}
-                className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-              >
-                <option value="Full Length Test">Full Length Test</option>
-                <option value="Subject-wise Test">Subject-wise Test</option>
-                <option value="Daily Quiz">Daily Quiz</option>
-                <option value="Previous Year Paper">Previous Year Paper</option>
-              </select>
-            </div>
+              <span>केवल Premium / Paid छात्रों के लिए</span>
+            </label>
 
-            <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 text-xs">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">समय (मिनट)</label>
-                <input
-                  type="number"
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">सही अंक</label>
-                <input
-                  type="number"
-                  step="0.25"
-                  value={marksPerQ}
-                  onChange={(e) => setMarksPerQ(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">निगेटिव अंक</label>
-                <input
-                  type="number"
-                  step="0.05"
-                  value={negativeMarks}
-                  onChange={(e) => setNegativeMarks(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">UR कट-ऑफ</label>
-                <input
-                  type="number"
-                  value={cutoffUR}
-                  onChange={(e) => setCutoffUR(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">OBC कट-ऑफ</label>
-                <input
-                  type="number"
-                  value={cutoffOBC}
-                  onChange={(e) => setCutoffOBC(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">SC कट-ऑफ</label>
-                <input
-                  type="number"
-                  value={cutoffSC}
-                  onChange={(e) => setCutoffSC(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500">ST कट-ऑफ</label>
-                <input
-                  type="number"
-                  value={cutoffST}
-                  onChange={(e) => setCutoffST(Number(e.target.value))}
-                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-              </div>
-            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm"
+            >
+              {loading ? 'सेव हो रहा है...' : 'टेस्ट प्रकाशित करें'}
+            </button>
+          </form>
 
-            <butt
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+            <h2 className="font-bold text-lg">
+              उपलब्ध टेस्ट ({tests.length})
+            </h2>
+            {tests.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                अभी कोई टेस्ट नहीं बनाया गया है।
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {tests.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-sm"
+                  >
+                    <div>
+                      <div className="font-semibold">{t.title}</div>
+                      <div className="text-xs text-slate-500">
+                        {t.category} • {t.duration_minutes} मिनट •{' '}
+                        {t.is_paid ? 'Paid' : 'Free'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTest(t.id)}
+                      className="p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-lg"
+                      title="हटाएं"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'questions' && (
+        <form
+          onSubmit={handleAddQuestion}
+          className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-w-3xl"
+        >
+          <h2 className="font-bold text-lg">टेस्ट में नया प्रश्न जोड़ें</h2>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">
+              टेस्ट चुनें
+            </label>
+            <select
+              value={selectedTestId}
+              onChange={(e) => setSelectedTestId(e.target.value)}
+              required
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+            >
+              <option value="">-- पहले टेस्ट चुनें --</option>
+              {tests.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} ({t.category})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">
+              प्रश्न लिखें
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={questionText}
+              onChange={(e) => setQuestionText(e.target.value)}
+              placeholder="यहाँ प्रश्न टाइप या पेस्ट करें..."
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-1
