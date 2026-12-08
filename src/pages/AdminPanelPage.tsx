@@ -247,3 +247,4 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 }
 
 export default AdminPanelPage;
+
