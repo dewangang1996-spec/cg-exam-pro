@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Navbar, PageKey } from './components/Navbar';
+import { PageKey } from './components/Navbar';
+import { AppShell } from './components/AppShell';
 import { Home } from './pages/Home';
 import { AuthPage } from './pages/AuthPage';
 import { TestSeriesPage } from './pages/TestSeriesPage';
@@ -14,7 +15,7 @@ import { Profile, SiteSettings, TestItem } from './types/database';
 const DEFAULT_SETTINGS: SiteSettings = {
   id: 1,
   brand_name: 'CG Exam Pro',
-  tagline: 'आपकी सफलता की तैयारी, एक ही प्लेटफॉर्म पर',
+  tagline: 'CG Vyapam (CGSSB) • CGPSC • State & Central Exams',
   ticker_text: 'CG Vyapam एवं CGPSC नई टेस्ट सीरीज और करेंट अफेयर्स लाइव!',
   youtube_url: 'https://www.youtube.com',
   telegram_url: 'https://t.me',
@@ -25,7 +26,11 @@ const DEFAULT_SETTINGS: SiteSettings = {
 };
 
 export function App() {
-  const [activePage, setActivePage] = useState<PageKey>('home');
+  const [sessionUser, setSessionUser] = useState<any>(null);
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const [activePage, setActivePage] = useState<string>('tests');
+  const [selectedExam, setSelectedExam] = useState<string>('All Exams');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [darkMode, setDarkMode] = useState<boolean>(
     () => localStorage.getItem('cg_pro_dark') === '1'
   );
@@ -47,13 +52,15 @@ export function App() {
       .eq('id', 1)
       .single()
       .then(({ data }) => {
-        if (data) setSettings(data as SiteSettings);
+        if (data) setSettings((prev) => ({ ...prev, ...(data as SiteSettings) }));
       });
 
     const syncUser = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
+      setSessionUser(user ?? null);
+
       if (user) {
         const { data: prof } = await supabase
           .from('profiles')
@@ -64,17 +71,41 @@ export function App() {
       } else {
         setUserProfile(null);
       }
+      setAuthChecked(true);
     };
 
     syncUser();
-    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
-      syncUser();
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user ?? null;
+      setSessionUser(nextUser);
+      if (nextUser) {
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', nextUser.id)
+          .single()
+          .then(({ data: prof }) => {
+            if (prof) setUserProfile(prof as Profile);
+          });
+      } else {
+        setUserProfile(null);
+      }
+      setAuthChecked(true);
     });
 
     return () => {
       authListener.subscription.unsubscribe();
     };
   }, []);
+
+  const handleNavigate = (page: string) => {
+    // Map sidebar 'vacancy' to existing 'vacancies' route used in ContentHubPage
+    if (page === 'vacancy') {
+      setActivePage('vacancies');
+      return;
+    }
+    setActivePage(page);
+  };
 
   const handleStartTest = (test: TestItem) => {
     setSelectedTest(test);
@@ -87,74 +118,93 @@ export function App() {
     setActivePage('results');
   };
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#f4f6fa] dark:bg-slate-950 text-slate-700 dark:text-slate-300 flex items-center justify-center text-sm font-semibold">
+        लोड हो रहा है...
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
-      <Navbar
-        activePage={activePage}
-        onNavigate={setActivePage}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
-        settings={settings}
-        userProfile={userProfile}
-      />
+    <AppShell
+      sessionUser={sessionUser}
+      userProfile={userProfile}
+      settings={settings}
+      activePage={activePage === 'vacancies' ? 'vacancy' : activePage}
+      onNavigate={handleNavigate}
+      selectedExam={selectedExam}
+      onSelectExam={(exam) => {
+        setSelectedExam(exam);
+        setActivePage('tests');
+      }}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+    >
+      <div className="flex justify-end mb-3">
+        <button
+          type="button"
+          onClick={() => setDarkMode((d) => !d)}
+          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold"
+        >
+          {darkMode ? 'Light Mode' : 'Dark Mode'}
+        </button>
+      </div>
 
-      <main className="max-w-7xl mx-auto px-4 pt-5">
-        {activePage === 'home' && (
-          <Home
-            settings={settings}
-            onNavigate={setActivePage}
-            onStartTest={handleStartTest}
-          />
-        )}
+      {activePage === 'home' && (
+        <Home
+          settings={settings}
+          onNavigate={(p: PageKey) => handleNavigate(p)}
+          onStartTest={handleStartTest}
+        />
+      )}
 
-        {activePage === 'tests' && (
-          <TestSeriesPage
-            userProfile={userProfile}
-            initialTest={selectedTest}
-            onClearInitialTest={() => setSelectedTest(null)}
-            onNavigate={setActivePage}
-            onViewResult={handleViewResult}
-          />
-        )}
+      {activePage === 'tests' && (
+        <TestSeriesPage
+          userProfile={userProfile}
+          initialTest={selectedTest}
+          onClearInitialTest={() => setSelectedTest(null)}
+          onNavigate={(p: PageKey) => handleNavigate(p)}
+          onViewResult={handleViewResult}
+        />
+      )}
 
-        {(activePage === 'vacancies' ||
-          activePage === 'current-affairs' ||
-          activePage === 'materials') && <ContentHubPage mode={activePage} />}
+      {(activePage === 'vacancies' ||
+        activePage === 'current-affair' ||
+        activePage === 'materials') && <ContentHubPage mode={activePage as any} />}
 
-        {activePage === 'results' && (
-          <ResultsPage
-            userProfile={userProfile}
-            selectedAttempt={resultAttempt}
-            selectedTest={resultTest}
-            onClearSelection={() => {
-              setResultAttempt(null);
-              setResultTest(null);
-            }}
-            onNavigate={setActivePage}
-          />
-        )}
+      {activePage === 'results' && (
+        <ResultsPage
+          userProfile={userProfile}
+          selectedAttempt={resultAttempt}
+          selectedTest={resultTest}
+          onClearSelection={() => {
+            setResultAttempt(null);
+            setResultTest(null);
+          }}
+          onNavigate={(p: PageKey) => handleNavigate(p)}
+        />
+      )}
 
-        {activePage === 'leaderboard' && <LeaderboardPage userProfile={userProfile} />}
+      {activePage === 'leaderboard' && <LeaderboardPage userProfile={userProfile} />}
 
-        {activePage === 'auth' && (
-          <AuthPage
-            userProfile={userProfile}
-            onProfileUpdated={setUserProfile}
-            onNavigate={setActivePage}
-          />
-        )}
+      {activePage === 'auth' && (
+        <AuthPage
+          userProfile={userProfile}
+          onProfileUpdated={setUserProfile}
+          onNavigate={(p: PageKey) => handleNavigate(p)}
+        />
+      )}
 
-        {activePage === 'admin' && (
-          <AdminPanelPage
-            userProfile={userProfile}
-            settings={settings}
-            onSettingsUpdated={setSettings}
-          />
-        )}
-      </main>
-    </div>
+      {activePage === 'admin' && (
+        <AdminPanelPage
+          userProfile={userProfile}
+          settings={settings}
+          onSettingsUpdated={setSettings}
+        />
+      )}
+    </AppShell>
   );
 }
 
 export default App;
-      
