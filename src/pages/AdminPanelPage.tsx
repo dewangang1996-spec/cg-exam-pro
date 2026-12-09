@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Trash2, CheckCircle2, Lock, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -102,21 +101,35 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const addTest = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const { data: created, error } = await supabase
+
+    const basePayload = {
+      title: title.trim(),
+      category: cat,
+      duration_minutes: Number(dur),
+      total_marks: Number(marks),
+      negative_marking: Number(neg),
+    };
+
+    let { data: created, error } = await supabase
       .from('tests')
-      .insert([
-        {
-          title: title.trim(),
-          category: cat,
-          duration_minutes: Number(dur),
-          total_marks: Number(marks),
-          negative_marking: Number(neg),
-          is_paid: paid,
-          is_published: true,
-        },
-      ])
+      .insert([{ ...basePayload, is_paid: paid, is_published: true }])
       .select()
       .single();
+
+    if (
+      error &&
+      (error.message.includes('is_paid') ||
+        error.message.includes('is_published') ||
+        error.message.includes('schema cache'))
+    ) {
+      const fallback = await supabase
+        .from('tests')
+        .insert([basePayload])
+        .select()
+        .single();
+      created = fallback.data;
+      error = fallback.error;
+    }
 
     setBusy(false);
     if (error) {
@@ -125,6 +138,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     }
 
     setTitle('');
+    setPaid(false);
     await fetchAll();
     if (created?.id) {
       setTid(created.id);
@@ -412,7 +426,18 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                 className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm"
               >
                 <div>
-                  <div className="font-semibold">{t.title}</div>
+                  <div className="font-semibold flex items-center gap-2">
+                    <span>{t.title}</span>
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        t.is_paid
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                          : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                      }`}
+                    >
+                      {t.is_paid ? 'PAID' : 'FREE'}
+                    </span>
+                  </div>
                   <div className="text-xs text-slate-500">
                     {t.category} • {t.duration_minutes}m
                   </div>
