@@ -93,7 +93,7 @@ export function AppShell({
   const brandName = settings?.brand_name || 'CG Exam Pro';
 
   // =========================================================================
-  // 1) LOGIN SE PAHLE: MOBILE + DESKTOP CLEAN GET STARTED SCREEN (Image 6)
+  // 1) LOGIN SE PAHLE: MOBILE + DESKTOP CLEAN GET STARTED SCREEN
   // =========================================================================
   if (!sessionUser) {
     return (
@@ -253,7 +253,7 @@ export function AppShell({
   }
 
   // =========================================================================
-  // 2) LOGIN KE BAAD: SIDEBAR + TOPBAR + DASHBOARD & EARNING SLOTS (Image 7)
+  // 2) LOGIN KE BAAD: SIDEBAR + TOPBAR + DASHBOARD & EARNING SLOTS
   // =========================================================================
   const navItems = [
     { id: 'home', label: 'Home', icon: Sparkles, badge: '' },
@@ -343,7 +343,7 @@ export function AppShell({
       </header>
 
       <div className="flex-1 flex max-w-7xl w-full mx-auto">
-        {/* Left Sidebar (Like Image 7) */}
+        {/* Left Sidebar */}
         <aside
           className={`${
             mobileMenuOpen ? 'block' : 'hidden'
