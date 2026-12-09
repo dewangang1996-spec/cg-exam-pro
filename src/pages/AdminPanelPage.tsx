@@ -370,7 +370,8 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     }
   };
 
-  const inp = 'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm';
+  const inp =
+    'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm';
 
   return (
     <div className="pb-16 space-y-5">
@@ -417,7 +418,10 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 
       {tab === 'tests' && (
         <div className="grid md:grid-cols-2 gap-5">
-          <form onSubmit={addTest} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3">
+          <form
+            onSubmit={addTest}
+            className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
+          >
             <h2 className="font-bold">नया मॉक टेस्ट</h2>
             <input
               required
@@ -462,7 +466,10 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
               <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
               <span>केवल Paid छात्रों के लिए</span>
             </label>
-            <button disabled={busy} className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm">
+            <button
+              disabled={busy}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+            >
               {busy ? 'सेव हो रहा है...' : 'टेस्ट प्रकाशित करें'}
             </button>
           </form>
@@ -512,5 +519,263 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 
       {tab === 'questions' && (
         <div className="space-y-6 max-w-3xl">
-          {/* Bulk JSON Paste Box (Up to 150+ questions at once) */}
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border-2 border-indigo-500/40 dark:border-indigo-500/30 space
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border-2 border-indigo-500/40 dark:border-indigo-500/30 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Upload className="w-5 h-5 text-indigo-600"/>
+                <h2 className="font-bold">एक साथ प्रश्न अपलोड करें (Bulk JSON Paste — 150 तक)</h2>
+              </div>
+              <span className="text-xs text-slate-500">
+                चयनित टेस्ट में {qCounts[tid] || 0} प्रश्न
+              </span>
+            </div>
+
+            <select value={tid} onChange={(e) => setTid(e.target.value)} className={inp}>
+              <option value="">-- पहले "टेस्ट बनाएं" टैब से टेस्ट बनाएं --</option>
+              {tests.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} ({t.category}) — {qCounts[t.id] || 0} प्रश्न
+                </option>
+              ))}
+            </select>
+
+            <textarea
+              rows={8}
+              value={bulkJson}
+              onChange={(e) => setBulkJson(e.target.value)}
+              placeholder='[{"section":"सामान्य ज्ञान","question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"correct":"A","explanation":"..."}]'
+              className={`${inp} font-mono text-xs`}
+            />
+
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={handleBulkUpload}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm"
+            >
+              {bulkBusy ? 'अपलोड हो रहा है...' : 'Bulk प्रश्न अपलोड करें'}
+            </button>
+          </div>
+
+          <form
+            onSubmit={addQ}
+            className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
+          >
+            <h2 className="font-bold">एक-एक करके प्रश्न जोड़ें</h2>
+            <select value={tid} onChange={(e) => setTid(e.target.value)} className={inp}>
+              <option value="">-- टेस्ट चुनें --</option>
+              {tests.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} ({t.category})
+                </option>
+              ))}
+            </select>
+            <textarea
+              required
+              rows={3}
+              value={qText}
+              onChange={(e) => setQText(e.target.value)}
+              placeholder="प्रश्न लिखें"
+              className={inp}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                required
+                value={oA}
+                onChange={(e) => setOA(e.target.value)}
+                placeholder="विकल्प A"
+                className={inp}
+              />
+              <input
+                required
+                value={oB}
+                onChange={(e) => setOB(e.target.value)}
+                placeholder="विकल्प B"
+                className={inp}
+              />
+              <input
+                required
+                value={oC}
+                onChange={(e) => setOC(e.target.value)}
+                placeholder="विकल्प C"
+                className={inp}
+              />
+              <input
+                required
+                value={oD}
+                onChange={(e) => setOD(e.target.value)}
+                placeholder="विकल्प D"
+                className={inp}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                value={ans}
+                onChange={(e) => setAns(e.target.value as 'A' | 'B' | 'C' | 'D')}
+                className={inp}
+              >
+                <option value="A">सही उत्तर: A</option>
+                <option value="B">सही उत्तर: B</option>
+                <option value="C">सही उत्तर: C</option>
+                <option value="D">सही उत्तर: D</option>
+              </select>
+              <input
+                value={exp}
+                onChange={(e) => setExp(e.target.value)}
+                placeholder="व्याख्या (वैकल्पिक)"
+                className={inp}
+              />
+            </div>
+            <button
+              disabled={busy}
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm"
+            >
+              {busy ? 'सेव हो रहा है...' : 'प्रश्न जोड़ें'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {tab === 'content' && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <form
+            onSubmit={addContent}
+            className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
+          >
+            <h2 className="font-bold">वैकेंसी / करेंट अफेयर्स / स्टडी मटेरियल</h2>
+            <select
+              value={cType}
+              onChange={(e) =>
+                setCType(e.target.value as 'vacancy' | 'current-affair' | 'material')
+              }
+              className={inp}
+            >
+              <option value="vacancy">वैकेंसी (Vacancy)</option>
+              <option value="current-affair">करेंट अफेयर्स (Current Affairs)</option>
+              <option value="material">स्टडी मटेरियल / PDF</option>
+            </select>
+            <input
+              required
+              value={cTitle}
+              onChange={(e) => setCTitle(e.target.value)}
+              placeholder="शीर्षक"
+              className={inp}
+            />
+            <input
+              value={cTag}
+              onChange={(e) => setCTag(e.target.value)}
+              placeholder="टैग (जैसे: CG Vyapam, CGPSC)"
+              className={inp}
+            />
+            <input
+              value={cUrl}
+              onChange={(e) => setCUrl(e.target.value)}
+              placeholder="लिंक / PDF URL (वैकल्पिक)"
+              className={inp}
+            />
+            <textarea
+              required
+              rows={3}
+              value={cSum}
+              onChange={(e) => setCSum(e.target.value)}
+              placeholder="विवरण / सारांश"
+              className={inp}
+            />
+            <button
+              disabled={busy}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+            >
+              {busy ? 'प्रकाशित हो रहा है...' : 'प्रकाशित करें'}
+            </button>
+          </form>
+
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2">
+            <h2 className="font-bold">प्रकाशित आइटम ({items.length})</h2>
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm"
+              >
+                <div>
+                  <div className="font-semibold">{item.title}</div>
+                  <div className="text-xs text-slate-500">
+                    {item.type} • {item.tag}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await supabase.from('content_resources').delete().eq('id', item.id);
+                    fetchAll();
+                  }}
+                  className="text-rose-600 p-1.5"
+                >
+                  <Trash2 className="w-4 h-4"/>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'settings' && (
+        <form
+          onSubmit={saveSet}
+          className="max-w-2xl bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
+        >
+          <h2 className="font-bold">साइट सेटिंग्स</h2>
+          <input
+            value={bName}
+            onChange={(e) => setBName(e.target.value)}
+            placeholder="ब्रांड का नाम"
+            className={inp}
+          />
+          <input
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            placeholder="टैगलाइन"
+            className={inp}
+          />
+          <input
+            value={tick}
+            onChange={(e) => setTick(e.target.value)}
+            placeholder="टिकर / सूचना संदेश"
+            className={inp}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input
+              value={yt}
+              onChange={(e) => setYt(e.target.value)}
+              placeholder="YouTube URL"
+              className={inp}
+            />
+            <input
+              value={tg}
+              onChange={(e) => setTg(e.target.value)}
+              placeholder="Telegram URL"
+              className={inp}
+            />
+            <input
+              value={wa}
+              onChange={(e) => setWa(e.target.value)}
+              placeholder="WhatsApp URL"
+              className={inp}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
+            <span>विज्ञापन / Ad स्लॉट दिखाएं</span>
+          </label>
+          <button
+            disabled={busy}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+          >
+            {busy ? 'सेव हो रहा है...' : 'सेटिंग्स सेव करें'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export default AdminPanelPage;
