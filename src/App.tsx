@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { PageKey } from './components/Navbar';
 import { AppShell } from './components/AppShell';
 import { Home } from './pages/Home';
 import { AuthPage } from './pages/AuthPage';
@@ -11,6 +10,8 @@ import { AdminPanelPage } from './pages/AdminPanelPage';
 import { TestAttempt } from './components/CBTExamEngine';
 import { supabase } from './lib/supabase';
 import { Profile, SiteSettings, TestItem } from './types/database';
+
+export type PageKey = string;
 
 const DEFAULT_SETTINGS: SiteSettings = {
   id: 1,
@@ -27,13 +28,16 @@ const DEFAULT_SETTINGS: SiteSettings = {
 
 export function App() {
   const [sessionUser, setSessionUser] = useState<any>(null);
-  const [authChecked, setAuthChecked] = useState<boolean>(false);
-  const [activePage, setActivePage] = useState<string>('tests');
+  const [activePage, setActivePage] = useState<PageKey>('home');
   const [selectedExam, setSelectedExam] = useState<string>('All Exams');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [darkMode, setDarkMode] = useState<boolean>(
-    () => localStorage.getItem('cg_pro_dark') === '1'
-  );
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cg_pro_dark') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
   const [userProfile, setUserProfile] = useState<Profile | null>(null);
   const [selectedTest, setSelectedTest] = useState<TestItem | null>(null);
@@ -41,8 +45,12 @@ export function App() {
   const [resultTest, setResultTest] = useState<TestItem | null>(null);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-    localStorage.setItem('cg_pro_dark', darkMode ? '1' : '0');
+    try {
+      document.documentElement.classList.toggle('dark', darkMode);
+      localStorage.setItem('cg_pro_dark', darkMode ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
   }, [darkMode]);
 
   useEffect(() => {
@@ -53,44 +61,34 @@ export function App() {
       .single()
       .then(({ data }) => {
         if (data) setSettings((prev) => ({ ...prev, ...(data as SiteSettings) }));
-      });
+      })
+      .catch(() => {});
 
     const syncUser = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      setSessionUser(user ?? null);
-
-      if (user) {
-        const { data: prof } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .single();
-        if (prof) setUserProfile(prof as Profile);
-      } else {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        setSessionUser(user ?? null);
+        if (user) {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .single();
+          if (prof) setUserProfile(prof as Profile);
+        } else {
+          setUserProfile(null);
+        }
+      } catch {
         setUserProfile(null);
       }
-      setAuthChecked(true);
     };
 
     syncUser();
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const nextUser = session?.user ?? null;
-      setSessionUser(nextUser);
-      if (nextUser) {
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', nextUser.id)
-          .single()
-          .then(({ data: prof }) => {
-            if (prof) setUserProfile(prof as Profile);
-          });
-      } else {
-        setUserProfile(null);
-      }
-      setAuthChecked(true);
+      setSessionUser(session?.user ?? null);
+      syncUser();
     });
 
     return () => {
@@ -98,8 +96,7 @@ export function App() {
     };
   }, []);
 
-  const handleNavigate = (page: string) => {
-    // Map sidebar 'vacancy' to existing 'vacancies' route used in ContentHubPage
+  const handleNavigate = (page: PageKey) => {
     if (page === 'vacancy') {
       setActivePage('vacancies');
       return;
@@ -117,14 +114,6 @@ export function App() {
     setResultTest(test);
     setActivePage('results');
   };
-
-  if (!authChecked) {
-    return (
-      <div className="min-h-screen bg-[#f4f6fa] dark:bg-slate-950 text-slate-700 dark:text-slate-300 flex items-center justify-center text-sm font-semibold">
-        लोड हो रहा है...
-      </div>
-    );
-  }
 
   return (
     <AppShell
@@ -154,7 +143,7 @@ export function App() {
       {activePage === 'home' && (
         <Home
           settings={settings}
-          onNavigate={(p: PageKey) => handleNavigate(p)}
+          onNavigate={handleNavigate}
           onStartTest={handleStartTest}
         />
       )}
@@ -164,7 +153,7 @@ export function App() {
           userProfile={userProfile}
           initialTest={selectedTest}
           onClearInitialTest={() => setSelectedTest(null)}
-          onNavigate={(p: PageKey) => handleNavigate(p)}
+          onNavigate={handleNavigate}
           onViewResult={handleViewResult}
         />
       )}
@@ -182,7 +171,7 @@ export function App() {
             setResultAttempt(null);
             setResultTest(null);
           }}
-          onNavigate={(p: PageKey) => handleNavigate(p)}
+          onNavigate={handleNavigate}
         />
       )}
 
@@ -192,7 +181,7 @@ export function App() {
         <AuthPage
           userProfile={userProfile}
           onProfileUpdated={setUserProfile}
-          onNavigate={(p: PageKey) => handleNavigate(p)}
+          onNavigate={handleNavigate}
         />
       )}
 
