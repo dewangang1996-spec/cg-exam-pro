@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Trash2, CheckCircle2, Lock, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -52,22 +53,42 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 
   const notify = (t: string) => {
     setMsg(t);
-    setTimeout(() => setMsg(''), 4000);
+    setTimeout(() => setMsg(''), 4500);
   };
 
   const fetchAll = async () => {
-    const { data: t } = await supabase.from('tests').select('*').order('created_at', { ascending: false });
-    if (t) {
+    const { data: t, error: tErr } = await supabase
+      .from('tests')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (tErr) {
+      notify('टेस्ट लोड करने में त्रुटि: ' + tErr.message);
+    } else if (t) {
       setTests(t as TestItem[]);
-      if (t.length && !tid) setTid(t[0].id);
+      if (t.length > 0) {
+        setTid((prev) => prev || t[0].id);
+      }
     }
-    const { data: c } = await supabase.from('content_resources').select('*').order('created_at', { ascending: false });
+
+    const { data: c } = await supabase
+      .from('content_resources')
+      .select('*')
+      .order('created_at', { ascending: false });
     if (c) setItems(c as ContentResource[]);
   };
 
   useEffect(() => {
-    if (userProfile?.role === 'admin') fetchAll();
+    if (userProfile?.role === 'admin') {
+      fetchAll();
+    }
   }, [userProfile]);
+
+  useEffect(() => {
+    if (tests.length > 0 && !tid) {
+      setTid(tests[0].id);
+    }
+  }, [tests, tid]);
 
   if (!userProfile || userProfile.role !== 'admin') {
     return (
@@ -81,24 +102,34 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const addTest = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.from('tests').insert([
-      {
-        title: title.trim(),
-        category: cat,
-        duration_minutes: Number(dur),
-        total_marks: Number(marks),
-        negative_marking: Number(neg),
-        is_paid: paid,
-        is_published: true,
-      },
-    ]);
+    const { data: created, error } = await supabase
+      .from('tests')
+      .insert([
+        {
+          title: title.trim(),
+          category: cat,
+          duration_minutes: Number(dur),
+          total_marks: Number(marks),
+          negative_marking: Number(neg),
+          is_paid: paid,
+          is_published: true,
+        },
+      ])
+      .select()
+      .single();
+
     setBusy(false);
-    if (error) notify(error.message);
-    else {
-      setTitle('');
-      notify('टेस्ट जुड़ गया!');
-      fetchAll();
+    if (error) {
+      notify('टेस्ट बनाने में त्रुटि: ' + error.message);
+      return;
     }
+
+    setTitle('');
+    await fetchAll();
+    if (created?.id) {
+      setTid(created.id);
+    }
+    notify('टेस्ट जुड़ गया और अपने आप चुन लिया गया है!');
   };
 
   const addQ = async (e: React.FormEvent) => {
@@ -135,8 +166,9 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   };
 
   const handleBulkUpload = async () => {
-    if (!tid) {
-      notify('कृपया पहले ऊपर से टेस्ट चुनें!');
+    const activeTestId = tid || (tests.length > 0 ? tests[0].id : '');
+    if (!activeTestId) {
+      notify('कृपया पहले "टेस्ट बनाएं" टैब में जाकर एक टेस्ट बनाएं!');
       return;
     }
     if (!bulkJson.trim()) {
@@ -146,7 +178,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 
     setBulkBusy(true);
     try {
-      // ```json ... ``` रैपर हटाकर साफ JSON निकालें
       const cleaned = bulkJson
         .trim()
         .replace(/^```json\s*/i, '')
@@ -174,7 +205,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
           .toUpperCase();
 
         return {
-          test_id: tid,
+          test_id: activeTestId,
           question_number: index + 1,
           section_name: String(item.section ?? item.subject ?? 'सामान्य').trim(),
           subject: String(item.section ?? item.subject ?? 'सामान्य').trim(),
@@ -203,7 +234,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       const { error } = await supabase.from('questions').insert(validRows);
 
       if (error) {
-        // यदि कुछ नए कॉलम (जैसे section_name या question_number) स्कीमा में नहीं हैं तो मूल कॉलम से पुनः प्रयास
         const fallbackRows = validRows.map((r) => ({
           test_id: r.test_id,
           question_text: r.question_text,
@@ -301,7 +331,10 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
           <button
             key={k}
             type="button"
-            onClick={() => setTab(k)}
+            onClick={() => {
+              setTab(k);
+              if (k === 'questions') fetchAll();
+            }}
             className={`py-2 px-3 rounded-xl text-sm font-semibold border ${
               tab === k
                 ? 'bg-indigo-600 text-white border-indigo-600'
@@ -412,10 +445,14 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             </div>
 
             <select required value={tid} onChange={(e) => setTid(e.target.value)} className={inp}>
-              <option value="">-- पहले टेस्ट चुनें --</option>
+              <option value="">
+                {tests.length === 0
+                  ? '-- पहले "टेस्ट बनाएं" टैब से टेस्ट बनाएं --'
+                  : '-- टेस्ट चुनें --'}
+              </option>
               {tests.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.title}
+                  {t.title} ({t.category})
                 </option>
               ))}
             </select>
