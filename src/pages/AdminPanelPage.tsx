@@ -68,7 +68,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Tests, Live Test & First-Test-Free state
   const [tests, setTests] = useState<TestItem[]>([]);
   const [qCounts, setQCounts] = useState<Record<string, number>>({});
   const [testMeta, setTestMeta] = useState<
@@ -92,7 +91,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [isLiveTest, setIsLiveTest] = useState(false);
   const [firstTestFree, setFirstTestFree] = useState(true);
 
-  // Questions state
   const [tid, setTid] = useState('');
   const [qText, setQText] = useState('');
   const [oA, setOA] = useState('');
@@ -104,7 +102,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [bulkJson, setBulkJson] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  // Quick Paste for Test Series & New Job
   const [items, setItems] = useState<ContentResource[]>([]);
   const [quickType, setQuickType] = useState<'vacancy' | 'material'>('vacancy');
   const [quickTitle, setQuickTitle] = useState('');
@@ -113,7 +110,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [quickDesc, setQuickDesc] = useState('');
   const [bulkJobJson, setBulkJobJson] = useState('');
 
-  // Custom Sections state
   const [customSections, setCustomSections] = useState<CustomSection[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SECTIONS);
@@ -134,7 +130,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [cUrl, setCUrl] = useState('');
   const [cTag, setCTag] = useState('CG Vyapam');
 
-  // Banner & Design state
   const [bName, setBName] = useState(settings.brand_name || 'CG Exam Pro');
   const [tag, setTag] = useState(settings.tagline || '');
   const [tick, setTick] = useState(settings.ticker_text || '');
@@ -166,7 +161,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     }
   });
 
-  // Coupons & Earnings state
   const [coupons, setCoupons] = useState<CouponCode[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY_COUPONS) || '[]');
@@ -276,7 +270,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const finalCategory =
     cat === 'CUSTOM' ? (customExamName.trim() || 'General Exam') : cat;
 
-  // Paid series me agar "पहला टेस्ट सबके लिए Free" चालू है, to test ko access ke liye free treat kiya ja sakta hai
   const effectivePaidFlag = paid && !firstTestFree;
 
   const addTest = async (e: React.FormEvent) => {
@@ -714,7 +707,9 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   };
 
   const totalEarnings = sales.reduce((sum, s) => sum + Number(s.amount || 0), 0);
-  const liveCount = tests.filter((t) => testMeta[t.id]?.isLive || String(t.title || '').includes('[LIVE]')).length;
+  const liveCount = tests.filter(
+    (t) => testMeta[t.id]?.isLive || String(t.title || '').includes('[LIVE]')
+  ).length;
   const inp =
     'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm';
 
@@ -733,10 +728,9 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 
   return (
     <div className="pb-16 space-y-5">
-      {/* Top Bar */}
       <div className="bg-gradient-to-r from-indigo-600 via-blue-600 to-sky-600 text-white rounded-2xl p-5 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
-          <ShieldCheck className="w-8 h-8 shrink-0"/>
+          <ShieldCheck className="w-8 h-8 shrink-0" />
           <div>
             <h1 className="text-xl font-bold">Admin मास्टर कंट्रोल</h1>
             <p className="text-xs text-blue-100">
@@ -753,12 +747,11 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
 
       {msg && (
         <div className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0"/>
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{msg}</span>
         </div>
       )}
 
-      {/* Section Tabs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {tabs.map((t) => {
           const Icon = t.icon;
@@ -774,14 +767,13 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0"/>
+              <Icon className="w-4 h-4 shrink-0" />
               <span className="truncate">{t.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* TAB 1: TESTS, LIVE TEST, FIRST TEST FREE & TARGET SECTION */}
       {tab === 'tests' && (
         <div className="grid md:grid-cols-2 gap-5">
           <form
@@ -905,8 +897,11 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2.5">
             <h2 className="font-bold text-base">सभी टेस्ट व Live स्थिति ({tests.length})</h2>
             {tests.map((t) => {
-              const isLive = Boolean(testMeta[t.id]?.isLive) || String(t.title || '').includes('[LIVE]');
-              const isFirstFree = Boolean(testMeta[t.id]?.firstFree) || String(t.title || '').includes('1st Test Free');
+              const isLive =
+                Boolean(testMeta[t.id]?.isLive) || String(t.title || '').includes('[LIVE]');
+              const isFirstFree =
+                Boolean(testMeta[t.id]?.firstFree) ||
+                String(t.title || '').includes('1st Test Free');
 
               return (
                 <div
@@ -965,7 +960,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                       }}
                       className="text-rose-600 p-1.5"
                     >
-                      <Trash2 className="w-4 h-4"/>
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -975,13 +970,12 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      {/* TAB 2: QUESTIONS */}
       {tab === 'questions' && (
         <div className="space-y-6 max-w-3xl">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border-2 border-indigo-500/40 dark:border-indigo-500/30 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
-                <Upload className="w-5 h-5 text-indigo-600"/>
+                <Upload className="w-5 h-5 text-indigo-600" />
                 <h2 className="font-bold">Bulk JSON प्रश्न अपलोड</h2>
               </div>
               <span className="text-xs text-slate-500">
@@ -1066,7 +1060,6 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      {/* TAB 3: DIRECT QUICK ADD & PASTE FOR NEW JOB / MATERIAL */}
       {tab === 'quick-paste' && (
         <div className="grid md:grid-cols-2 gap-5">
           <form
@@ -1154,7 +1147,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                     }}
                     className="text-rose-600 p-1 shrink-0"
                   >
-                    <Trash2 className="w-3.5 h-3.5"/>
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))}
@@ -1163,12 +1156,11 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      {/* TAB 4: ADD/DELETE SECTIONS & POST */}
       {tab === 'sections' && (
         <div className="space-y-5">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4">
             <div className="flex items-center gap-2">
-              <FolderPlus className="w-5 h-5 text-indigo-600"/>
+              <FolderPlus className="w-5 h-5 text-indigo-600" />
               <h2 className="font-bold text-base">कोई भी सेक्शन जोड़ें या हटाएं</h2>
             </div>
 
@@ -1216,7 +1208,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                         title="सेक्शन हटाएं"
                         className={isSel ? 'text-white/80 hover:text-white' : 'text-rose-600'}
                       >
-                        <Trash2 className="w-3.5 h-3.5"/>
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
@@ -1271,14 +1263,13 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      {/* TAB 5: BANNER, ADS & DESIGN */}
       {tab === 'banner-design' && (
         <form
           onSubmit={saveBannerAndDesign}
           className="max-w-3xl bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4"
         >
           <div className="flex items-center gap-2">
-            <ImageIcon className="w-5 h-5 text-indigo-600"/>
+            <ImageIcon className="w-5 h-5 text-indigo-600" />
             <h2 className="font-bold text-base">बैनर, विज्ञापन और डिज़ाइन सेटिंग्स</h2>
           </div>
 
@@ -1350,12 +1341,11 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </form>
       )}
 
-      {/* TAB 6: COUPONS & EARNINGS */}
       {tab === 'coupons-earning' && (
         <div className="grid md:grid-cols-2 gap-5">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4">
             <div className="flex items-center gap-2">
-              <Ticket className="w-5 h-5 text-indigo-600"/>
+              <Ticket className="w-5 h-5 text-indigo-600" />
               <h2 className="font-bold text-base">ऑफ़र / डिस्काउंट कूपन बनाएं</h2>
             </div>
 
@@ -1409,7 +1399,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                     onClick={() => setCoupons((prev) => prev.filter((x) => x.id !== c.id))}
                     className="text-rose-600 p-1"
                   >
-                    <Trash2 className="w-4 h-4"/>
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               ))}
@@ -1419,7 +1409,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <IndianRupee className="w-5 h-5 text-emerald-600"/>
+                <IndianRupee className="w-5 h-5 text-emerald-600" />
                 <h2 className="font-bold text-base">बिक्री व कुल कमाई</h2>
               </div>
               <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
@@ -1486,7 +1476,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                     onClick={() => setSales((prev) => prev.filter((x) => x.id !== s.id))}
                     className="text-rose-600 p-1"
                   >
-                    <Trash2 className="w-4 h-4"/>
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               ))}
