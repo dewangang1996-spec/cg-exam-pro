@@ -13,6 +13,8 @@ import {
   Ticket,
   IndianRupee,
   FolderPlus,
+  Radio,
+  Briefcase,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { ContentResource, Profile, SiteSettings, TestItem } from '../types/database';
@@ -26,6 +28,7 @@ interface Props {
 type AdminTab =
   | 'tests'
   | 'questions'
+  | 'quick-paste'
   | 'sections'
   | 'banner-design'
   | 'coupons-earning';
@@ -58,22 +61,38 @@ const STORAGE_KEY_SECTIONS = 'cg_pro_custom_sections_v1';
 const STORAGE_KEY_COUPONS = 'cg_pro_coupons_v1';
 const STORAGE_KEY_SALES = 'cg_pro_sales_v1';
 const STORAGE_KEY_DESIGN = 'cg_pro_design_v1';
+const STORAGE_KEY_TEST_META = 'cg_pro_test_meta_v1';
 
 export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Props) {
   const [tab, setTab] = useState<AdminTab>('tests');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Tests, Live Test & First-Test-Free state
   const [tests, setTests] = useState<TestItem[]>([]);
   const [qCounts, setQCounts] = useState<Record<string, number>>({});
+  const [testMeta, setTestMeta] = useState<
+    Record<string, { isLive?: boolean; firstFree?: boolean; targetSection?: string }>
+  >(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY_TEST_META) || '{}');
+    } catch {
+      return {};
+    }
+  });
+
   const [title, setTitle] = useState('');
   const [cat, setCat] = useState('CG Vyapam');
   const [customExamName, setCustomExamName] = useState('');
+  const [targetSection, setTargetSection] = useState('टेस्ट सीरीज़');
   const [dur, setDur] = useState(60);
   const [marks, setMarks] = useState(100);
   const [neg, setNeg] = useState(0.33);
   const [paid, setPaid] = useState(false);
+  const [isLiveTest, setIsLiveTest] = useState(false);
+  const [firstTestFree, setFirstTestFree] = useState(true);
 
+  // Questions state
   const [tid, setTid] = useState('');
   const [qText, setQText] = useState('');
   const [oA, setOA] = useState('');
@@ -85,16 +104,26 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [bulkJson, setBulkJson] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
+  // Quick Paste for Test Series & New Job
   const [items, setItems] = useState<ContentResource[]>([]);
+  const [quickType, setQuickType] = useState<'vacancy' | 'material'>('vacancy');
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickTag, setQuickTag] = useState('CG Vyapam');
+  const [quickLink, setQuickLink] = useState('');
+  const [quickDesc, setQuickDesc] = useState('');
+  const [bulkJobJson, setBulkJobJson] = useState('');
+
+  // Custom Sections state
   const [customSections, setCustomSections] = useState<CustomSection[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SECTIONS);
       if (saved) return JSON.parse(saved);
     } catch {}
     return [
-      { id: 'sec-1', name: 'वैकेंसी / भर्ती', slug: 'vacancy', description: 'नई सरकारी भर्ती अपडेट' },
-      { id: 'sec-2', name: 'करेंट अफेयर्स', slug: 'current-affair', description: 'दैनिक व मासिक करेंट अफेयर्स' },
-      { id: 'sec-3', name: 'स्टडी मटेरियल', slug: 'material', description: 'नोट्स और PDF' },
+      { id: 'sec-1', name: 'टेस्ट सीरीज़', slug: 'test-series', description: 'सभी मॉक व लाइव टेस्ट' },
+      { id: 'sec-2', name: 'वैकेंसी / नई भर्ती', slug: 'vacancy', description: 'नई सरकारी भर्ती अपडेट' },
+      { id: 'sec-3', name: 'करेंट अफेयर्स', slug: 'current-affair', description: 'दैनिक व मासिक करेंट अफेयर्स' },
+      { id: 'sec-4', name: 'स्टडी मटेरियल', slug: 'material', description: 'नोट्स और PDF' },
     ];
   });
   const [selectedSectionId, setSelectedSectionId] = useState<string>('sec-1');
@@ -105,6 +134,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [cUrl, setCUrl] = useState('');
   const [cTag, setCTag] = useState('CG Vyapam');
 
+  // Banner & Design state
   const [bName, setBName] = useState(settings.brand_name || 'CG Exam Pro');
   const [tag, setTag] = useState(settings.tagline || '');
   const [tick, setTick] = useState(settings.ticker_text || '');
@@ -136,6 +166,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     }
   });
 
+  // Coupons & Earnings state
   const [coupons, setCoupons] = useState<CouponCode[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY_COUPONS) || '[]');
@@ -181,6 +212,12 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       localStorage.setItem(STORAGE_KEY_SALES, JSON.stringify(sales));
     } catch {}
   }, [sales]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_TEST_META, JSON.stringify(testMeta));
+    } catch {}
+  }, [testMeta]);
 
   const fetchAll = async () => {
     const { data: t, error: tErr } = await supabase
@@ -239,17 +276,26 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const finalCategory =
     cat === 'CUSTOM' ? (customExamName.trim() || 'General Exam') : cat;
 
+  // Paid series me agar "पहला टेस्ट सबके लिए Free" चालू है, to test ko access ke liye free treat kiya ja sakta hai
+  const effectivePaidFlag = paid && !firstTestFree;
+
   const addTest = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
 
+    const prefixedTitle = isLiveTest
+      ? `[LIVE] ${title.trim()}`
+      : paid && firstTestFree
+      ? `${title.trim()} (1st Test Free)`
+      : title.trim();
+
     const workingPayload: Record<string, any> = {
-      title: title.trim(),
-      category: finalCategory,
+      title: prefixedTitle,
+      category: `${finalCategory} • ${targetSection}`,
       duration_minutes: Number(dur),
       total_marks: Number(marks),
       negative_marking: Number(neg),
-      is_paid: paid,
+      is_paid: effectivePaidFlag,
       is_published: true,
     };
 
@@ -276,12 +322,41 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       return;
     }
 
+    if (created?.id) {
+      setTid(created.id);
+      setTestMeta((prev) => ({
+        ...prev,
+        [created.id]: {
+          isLive: isLiveTest,
+          firstFree: paid && firstTestFree,
+          targetSection,
+        },
+      }));
+    }
+
     setTitle('');
     setCustomExamName('');
     setPaid(false);
+    setIsLiveTest(false);
     await fetchAll();
-    if (created?.id) setTid(created.id);
-    notify(`"${finalCategory}" का टेस्ट जुड़ गया!`);
+    notify(
+      isLiveTest
+        ? `Live Test "${targetSection}" सेक्शन में जुड़ गया!`
+        : paid && firstTestFree
+        ? `Paid टेस्ट जुड़ गया (पहला टेस्ट सबके लिए Free)!`
+        : `"${targetSection}" सेक्शन में टेस्ट जुड़ गया!`
+    );
+  };
+
+  const toggleLiveStatus = (testId: string) => {
+    setTestMeta((prev) => ({
+      ...prev,
+      [testId]: {
+        ...prev[testId],
+        isLive: !prev[testId]?.isLive,
+      },
+    }));
+    notify('Live Test स्थिति अपडेट हो गई!');
   };
 
   const addQ = async (e: React.FormEvent) => {
@@ -421,6 +496,75 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     }
   };
 
+  const addQuickJobOrMaterial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const { error } = await supabase.from('content_resources').insert([
+      {
+        type: quickType,
+        title: quickTitle.trim(),
+        summary: quickDesc.trim(),
+        external_url: quickLink.trim() || '#',
+        tag: quickTag.trim() || 'CG Vyapam',
+      },
+    ]);
+    setBusy(false);
+    if (error) notify(error.message);
+    else {
+      setQuickTitle('');
+      setQuickLink('');
+      setQuickDesc('');
+      notify(quickType === 'vacancy' ? 'नई भर्ती (New Job) जुड़ गई!' : 'नया आइटम जुड़ गया!');
+      fetchAll();
+    }
+  };
+
+  const handleBulkJobPaste = async () => {
+    if (!bulkJobJson.trim()) {
+      notify('कृपया नई भर्ती / आइटम का JSON या टेक्स्ट पेस्ट करें!');
+      return;
+    }
+    setBusy(true);
+    try {
+      const cleaned = bulkJobJson
+        .trim()
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      const arr = Array.isArray(parsed) ? parsed : [parsed];
+
+      const rows = arr
+        .map((row: any) => ({
+          type: row.type === 'material' ? 'material' : 'vacancy',
+          title: String(row.title || '').trim(),
+          summary: String(row.summary || row.description || '').trim(),
+          external_url: String(row.url || row.link || row.external_url || '#').trim(),
+          tag: String(row.tag || row.category || 'New Job').trim(),
+        }))
+        .filter((r) => r.title);
+
+      if (rows.length === 0) {
+        notify('कम से कम एक आइटम में "title" होना चाहिए।');
+        setBusy(false);
+        return;
+      }
+
+      const { error } = await supabase.from('content_resources').insert(rows);
+      if (error) notify(error.message);
+      else {
+        setBulkJobJson('');
+        await fetchAll();
+        notify(`${rows.length} नई भर्ती / आइटम सीधे जुड़ गए!`);
+      }
+    } catch {
+      notify('JSON सिंटैक्स जाँचें या ऊपर वाले सीधे फ़ॉर्म से जोड़ें।');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const createCustomSection = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSecName.trim()) return;
@@ -437,6 +581,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     };
     setCustomSections((prev) => [...prev, created]);
     setSelectedSectionId(created.id);
+    setTargetSection(created.name);
     setNewSecName('');
     setNewSecDesc('');
     notify(`नया सेक्शन "${created.name}" जुड़ गया!`);
@@ -447,6 +592,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       const next = prev.filter((s) => s.id !== id);
       if (selectedSectionId === id && next[0]) {
         setSelectedSectionId(next[0].id);
+        setTargetSection(next[0].name);
       }
       return next;
     });
@@ -568,6 +714,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   };
 
   const totalEarnings = sales.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+  const liveCount = tests.filter((t) => testMeta[t.id]?.isLive || String(t.title || '').includes('[LIVE]')).length;
   const inp =
     'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm';
 
@@ -576,28 +723,30 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: 'tests', label: '1. टेस्ट व एग्जाम', icon: ClipboardList },
+    { id: 'tests', label: '1. टेस्ट व Live टेस्ट', icon: ClipboardList },
     { id: 'questions', label: '2. प्रश्न जोड़ें', icon: PlusCircle },
-    { id: 'sections', label: '3. सेक्शन व कंटेंट', icon: Layers },
-    { id: 'banner-design', label: '4. बैनर व डिज़ाइन', icon: Palette },
-    { id: 'coupons-earning', label: '5. कूपन व कमाई', icon: IndianRupee },
+    { id: 'quick-paste', label: '3. New Job / Paste', icon: Briefcase },
+    { id: 'sections', label: '4. सेक्शन जोड़ें/हटाएं', icon: Layers },
+    { id: 'banner-design', label: '5. बैनर व डिज़ाइन', icon: Palette },
+    { id: 'coupons-earning', label: '6. कूपन व कमाई', icon: IndianRupee },
   ];
 
   return (
     <div className="pb-16 space-y-5">
+      {/* Top Bar */}
       <div className="bg-gradient-to-r from-indigo-600 via-blue-600 to-sky-600 text-white rounded-2xl p-5 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
           <ShieldCheck className="w-8 h-8 shrink-0"/>
           <div>
             <h1 className="text-xl font-bold">Admin मास्टर कंट्रोल</h1>
             <p className="text-xs text-blue-100">
-              टेस्ट, सेक्शन, बैनर, डिज़ाइन, कूपन और कमाई — सब यहीं से मैनेज करें
+              बिना कोडिंग के टेस्ट, Live टेस्ट, नई भर्ती, सेक्शन, बैनर, कूपन और कमाई मैनेज करें
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs font-bold flex-wrap">
           <span className="bg-white/15 px-3 py-1.5 rounded-xl">टेस्ट: {tests.length}</span>
-          <span className="bg-white/15 px-3 py-1.5 rounded-xl">सेक्शन: {customSections.length}</span>
+          <span className="bg-rose-500/90 px-3 py-1.5 rounded-xl">Live: {liveCount}</span>
           <span className="bg-emerald-500/90 px-3 py-1.5 rounded-xl">कमाई: ₹{totalEarnings}</span>
         </div>
       </div>
@@ -609,7 +758,8 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+      {/* Section Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -631,13 +781,15 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         })}
       </div>
 
+      {/* TAB 1: TESTS, LIVE TEST, FIRST TEST FREE & TARGET SECTION */}
       {tab === 'tests' && (
         <div className="grid md:grid-cols-2 gap-5">
           <form
             onSubmit={addTest}
             className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
           >
-            <h2 className="font-bold text-base">नया एग्जाम / मॉक टेस्ट बनाएं</h2>
+            <h2 className="font-bold text-base">नया टेस्ट / Live टेस्ट बनाएं</h2>
+
             <input
               required
               value={title}
@@ -645,32 +797,51 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
               placeholder="टेस्ट का नाम लिखें"
               className={inp}
             />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <select value={cat} onChange={(e) => setCat(e.target.value)} className={inp}>
-                <option value="CG Vyapam">CG Vyapam</option>
-                <option value="CGPSC">CGPSC</option>
-                <option value="Shikshak Bharti">शिक्षक भर्ती</option>
-                <option value="Railway & SSC">Railway & SSC</option>
-                <option value="CUSTOM">+ नया एग्जाम नाम लिखें</option>
-              </select>
-              {cat === 'CUSTOM' ? (
-                <input
-                  required
-                  value={customExamName}
-                  onChange={(e) => setCustomExamName(e.target.value)}
-                  placeholder="नए एग्जाम का नाम"
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                  किस सेक्शन में भेजना है?
+                </label>
+                <select
+                  value={targetSection}
+                  onChange={(e) => setTargetSection(e.target.value)}
                   className={inp}
-                />
-              ) : (
-                <input
-                  type="number"
-                  value={dur}
-                  onChange={(e) => setDur(Number(e.target.value))}
-                  placeholder="समय (मिनट)"
-                  className={inp}
-                />
-              )}
+                >
+                  {customSections.map((sec) => (
+                    <option key={sec.id} value={sec.name}>
+                      {sec.name}
+                    </option>
+                  ))}
+                  <option value="टेस्ट सीरीज़">टेस्ट सीरीज़</option>
+                  <option value="Live Test Arena">Live Test Arena</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                  एग्जाम कैटेगरी
+                </label>
+                <select value={cat} onChange={(e) => setCat(e.target.value)} className={inp}>
+                  <option value="CG Vyapam">CG Vyapam</option>
+                  <option value="CGPSC">CGPSC</option>
+                  <option value="Shikshak Bharti">शिक्षक भर्ती</option>
+                  <option value="Railway & SSC">Railway & SSC</option>
+                  <option value="CUSTOM">+ नया एग्जाम नाम लिखें</option>
+                </select>
+              </div>
             </div>
+
+            {cat === 'CUSTOM' && (
+              <input
+                required
+                value={customExamName}
+                onChange={(e) => setCustomExamName(e.target.value)}
+                placeholder="नए एग्जाम का नाम लिखें"
+                className={inp}
+              />
+            )}
+
             <div className="grid grid-cols-3 gap-2">
               <input
                 type="number"
@@ -695,61 +866,116 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                 className={inp}
               />
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
-              <span>केवल Paid छात्रों के लिए</span>
-            </label>
+
+            <div className="space-y-2 pt-1">
+              <label className="flex items-center gap-2 text-sm font-semibold text-rose-600 dark:text-rose-400">
+                <input
+                  type="checkbox"
+                  checked={isLiveTest}
+                  onChange={(e) => setIsLiveTest(e.target.checked)}
+                />
+                <span>यह एक Live Test है (लाइव टेस्ट में दिखाएं)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+                <span>यह Paid टेस्ट सीरीज़ है</span>
+              </label>
+
+              {paid && (
+                <label className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 pl-5">
+                  <input
+                    type="checkbox"
+                    checked={firstTestFree}
+                    onChange={(e) => setFirstTestFree(e.target.checked)}
+                  />
+                  <span>पहला टेस्ट सबके लिए Free रखें</span>
+                </label>
+              )}
+            </div>
+
             <button
               disabled={busy}
               className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
             >
-              {busy ? 'सेव हो रहा है...' : 'टेस्ट जोड़ें'}
+              {busy ? 'सेव हो रहा है...' : 'टेस्ट प्रकाशित करें'}
             </button>
           </form>
 
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2.5">
-            <h2 className="font-bold text-base">सभी टेस्ट ({tests.length})</h2>
-            {tests.map((t) => (
-              <div
-                key={t.id}
-                className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm"
-              >
-                <div>
-                  <div className="font-semibold flex items-center gap-2 flex-wrap">
-                    <span>{t.title}</span>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                        t.is_paid
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                          : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+            <h2 className="font-bold text-base">सभी टेस्ट व Live स्थिति ({tests.length})</h2>
+            {tests.map((t) => {
+              const isLive = Boolean(testMeta[t.id]?.isLive) || String(t.title || '').includes('[LIVE]');
+              const isFirstFree = Boolean(testMeta[t.id]?.firstFree) || String(t.title || '').includes('1st Test Free');
+
+              return (
+                <div
+                  key={t.id}
+                  className="flex justify-between items-center gap-2 p-2.5 rounded-xl border dark:border-slate-800 text-sm"
+                >
+                  <div>
+                    <div className="font-semibold flex items-center gap-1.5 flex-wrap">
+                      <span>{t.title}</span>
+                      {isLive && (
+                        <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                          <Radio className="w-3 h-3" /> LIVE
+                        </span>
+                      )}
+                      {isFirstFree ? (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">
+                          1ST FREE
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            t.is_paid
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                          }`}
+                        >
+                          {t.is_paid ? 'PAID' : 'FREE'}
+                        </span>
+                      )}
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-semibold">
+                        {qCounts[t.id] || 0} प्रश्न
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {t.category} • {t.duration_minutes}m
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleLiveStatus(t.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                        isLive
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      {t.is_paid ? 'PAID' : 'FREE'}
-                    </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-semibold">
-                      {qCounts[t.id] || 0} प्रश्न
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    {t.category} • {t.duration_minutes}m
+                      {isLive ? 'Live On' : 'Make Live'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await supabase.from('tests').delete().eq('id', t.id);
+                        fetchAll();
+                      }}
+                      className="text-rose-600 p-1.5"
+                    >
+                      <Trash2 className="w-4 h-4"/>
+                    </button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await supabase.from('tests').delete().eq('id', t.id);
-                    fetchAll();
-                  }}
-                  className="text-rose-600 p-1.5"
-                >
-                  <Trash2 className="w-4 h-4"/>
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
 
+      {/* TAB 2: QUESTIONS */}
       {tab === 'questions' && (
         <div className="space-y-6 max-w-3xl">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border-2 border-indigo-500/40 dark:border-indigo-500/30 space-y-3">
@@ -840,12 +1066,110 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
+      {/* TAB 3: DIRECT QUICK ADD & PASTE FOR NEW JOB / MATERIAL */}
+      {tab === 'quick-paste' && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <form
+            onSubmit={addQuickJobOrMaterial}
+            className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
+          >
+            <h2 className="font-bold text-base">नई भर्ती / स्टडी आइटम सीधे जोड़ें</h2>
+            <select
+              value={quickType}
+              onChange={(e) => setQuickType(e.target.value as 'vacancy' | 'material')}
+              className={inp}
+            >
+              <option value="vacancy">नई भर्ती (New Job / Vacancy)</option>
+              <option value="material">स्टडी मटेरियल / नोट्स लिंक</option>
+            </select>
+            <input
+              required
+              value={quickTitle}
+              onChange={(e) => setQuickTitle(e.target.value)}
+              placeholder="भर्ती या आइटम का नाम"
+              className={inp}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={quickTag}
+                onChange={(e) => setQuickTag(e.target.value)}
+                placeholder="टैग (जैसे: CG Vyapam)"
+                className={inp}
+              />
+              <input
+                value={quickLink}
+                onChange={(e) => setQuickLink(e.target.value)}
+                placeholder="लिंक (वैकल्पिक)"
+                className={inp}
+              />
+            </div>
+            <textarea
+              required
+              rows={3}
+              value={quickDesc}
+              onChange={(e) => setQuickDesc(e.target.value)}
+              placeholder="पद, अंतिम तिथि या मुख्य जानकारी पेस्ट करें"
+              className={inp}
+            />
+            <button
+              disabled={busy}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+            >
+              {busy ? 'जोड़ा जा रहा है...' : 'सीधे प्रकाशित करें'}
+            </button>
+          </form>
+
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3">
+            <h2 className="font-bold text-base">Bulk Paste से एक साथ नई भर्तियाँ जोड़ें</h2>
+            <textarea
+              rows={5}
+              value={bulkJobJson}
+              onChange={(e) => setBulkJobJson(e.target.value)}
+              placeholder='[{"type":"vacancy","title":"CG भर्ती 2026","tag":"CG Vyapam","summary":"विवरण...","url":"https://..."}]'
+              className={`${inp} font-mono text-xs`}
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleBulkJobPaste}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm"
+            >
+              {busy ? 'अपलोड हो रहा है...' : 'Bulk आइटम पेस्ट करके जोड़ें'}
+            </button>
+
+            <div className="space-y-2 pt-2">
+              {items.slice(0, 6).map((item) => (
+                <div
+                  key={item.id}
+                  className="flex justify-between items-center p-2 rounded-xl border dark:border-slate-800 text-xs"
+                >
+                  <div className="truncate pr-2">
+                    <b>{item.title}</b> <span className="text-slate-500">({item.tag})</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supabase.from('content_resources').delete().eq('id', item.id);
+                      fetchAll();
+                    }}
+                    className="text-rose-600 p-1 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5"/>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: ADD/DELETE SECTIONS & POST */}
       {tab === 'sections' && (
         <div className="space-y-5">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4">
             <div className="flex items-center gap-2">
               <FolderPlus className="w-5 h-5 text-indigo-600"/>
-              <h2 className="font-bold text-base">कस्टम सेक्शन जोड़ें या हटाएं</h2>
+              <h2 className="font-bold text-base">कोई भी सेक्शन जोड़ें या हटाएं</h2>
             </div>
 
             <form onSubmit={createCustomSection} className="grid sm:grid-cols-3 gap-2">
@@ -853,13 +1177,13 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                 required
                 value={newSecName}
                 onChange={(e) => setNewSecName(e.target.value)}
-                placeholder="नया सेक्शन नाम (जैसे: मॉडल पेपर)"
+                placeholder="नया सेक्शन नाम"
                 className={inp}
               />
               <input
                 value={newSecDesc}
                 onChange={(e) => setNewSecDesc(e.target.value)}
-                placeholder="संक्षिप्त विवरण"
+                placeholder="विवरण (वैकल्पिक)"
                 className={inp}
               />
               <button
@@ -901,25 +1225,25 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-5">
-            <form
-              onSubmit={addSectionItem}
-              className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
-            >
-              <h2 className="font-bold text-base">
-                "{activeSectionObj?.name || 'सेक्शन'}" में पोस्ट डालें
-              </h2>
-              <input
-                required
-                value={cTitle}
-                onChange={(e) => setCTitle(e.target.value)}
-                placeholder="शीर्षक लिखें"
-                className={inp}
-              />
+          <form
+            onSubmit={addSectionItem}
+            className="max-w-2xl bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
+          >
+            <h2 className="font-bold text-base">
+              "{activeSectionObj?.name || 'सेक्शन'}" में पोस्ट डालें
+            </h2>
+            <input
+              required
+              value={cTitle}
+              onChange={(e) => setCTitle(e.target.value)}
+              placeholder="शीर्षक लिखें"
+              className={inp}
+            />
+            <div className="grid grid-cols-2 gap-2">
               <input
                 value={cTag}
                 onChange={(e) => setCTag(e.target.value)}
-                placeholder="टैग (जैसे: CG Vyapam, CGPSC)"
+                placeholder="टैग"
                 className={inp}
               />
               <input
@@ -928,50 +1252,26 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
                 placeholder="लिंक / PDF URL (वैकल्पिक)"
                 className={inp}
               />
-              <textarea
-                required
-                rows={3}
-                value={cSum}
-                onChange={(e) => setCSum(e.target.value)}
-                placeholder="विवरण लिखें"
-                className={inp}
-              />
-              <button
-                disabled={busy}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
-              >
-                {busy ? 'प्रकाशित हो रहा है...' : 'प्रकाशित करें'}
-              </button>
-            </form>
-
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2.5">
-              <h2 className="font-bold text-base">प्रकाशित पोस्ट ({items.length})</h2>
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm"
-                >
-                  <div>
-                    <div className="font-semibold">{item.title}</div>
-                    <div className="text-xs text-slate-500">{item.tag}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await supabase.from('content_resources').delete().eq('id', item.id);
-                      fetchAll();
-                    }}
-                    className="text-rose-600 p-1.5"
-                  >
-                    <Trash2 className="w-4 h-4"/>
-                  </button>
-                </div>
-              ))}
             </div>
-          </div>
+            <textarea
+              required
+              rows={3}
+              value={cSum}
+              onChange={(e) => setCSum(e.target.value)}
+              placeholder="विवरण लिखें"
+              className={inp}
+            />
+            <button
+              disabled={busy}
+              className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+            >
+              {busy ? 'प्रकाशित हो रहा है...' : 'प्रकाशित करें'}
+            </button>
+          </form>
         </div>
       )}
 
+      {/* TAB 5: BANNER, ADS & DESIGN */}
       {tab === 'banner-design' && (
         <form
           onSubmit={saveBannerAndDesign}
@@ -988,7 +1288,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
               <input value={bName} onChange={(e) => setBName(e.target.value)} className={inp} />
             </div>
             <div>
-              <label className="block text-xs font-bold mb-1">थीम रंग (Design Accent)</label>
+              <label className="block text-xs font-bold mb-1">थीम रंग</label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -1002,7 +1302,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-1">बैनर इमेज URL (अपना बैनर लिंक)</label>
+            <label className="block text-xs font-bold mb-1">बैनर इमेज URL</label>
             <input
               value={bannerImgUrl}
               onChange={(e) => setBannerImgUrl(e.target.value)}
@@ -1011,24 +1311,9 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             />
           </div>
 
-          <input
-            value={tag}
-            onChange={(e) => setTag(e.target.value)}
-            placeholder="टैगलाइन"
-            className={inp}
-          />
-          <input
-            value={tick}
-            onChange={(e) => setTick(e.target.value)}
-            placeholder="टिकर / सूचना संदेश"
-            className={inp}
-          />
-          <input
-            value={wa}
-            onChange={(e) => setWa(e.target.value)}
-            placeholder="WhatsApp संपर्क लिंक"
-            className={inp}
-          />
+          <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="टैगलाइन" className={inp} />
+          <input value={tick} onChange={(e) => setTick(e.target.value)} placeholder="टिकर / सूचना संदेश" className={inp} />
+          <input value={wa} onChange={(e) => setWa(e.target.value)} placeholder="WhatsApp संपर्क लिंक" className={inp} />
 
           <div className="flex flex-wrap gap-5">
             <label className="flex items-center gap-2 text-sm font-semibold">
@@ -1065,6 +1350,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </form>
       )}
 
+      {/* TAB 6: COUPONS & EARNINGS */}
       {tab === 'coupons-earning' && (
         <div className="grid md:grid-cols-2 gap-5">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4">
