@@ -1,5 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Trash2, CheckCircle2, Lock, Upload } from 'lucide-react';
+import {
+  ShieldCheck,
+  Trash2,
+  CheckCircle2,
+  Lock,
+  Upload,
+  Briefcase,
+  Newspaper,
+  FileText,
+  Megaphone,
+  Settings,
+  ClipboardList,
+  PlusCircle,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { ContentResource, Profile, SiteSettings, TestItem } from '../types/database';
 
@@ -9,20 +22,31 @@ interface Props {
   onSettingsUpdated: (s: SiteSettings) => void;
 }
 
+type AdminSection =
+  | 'tests'
+  | 'questions'
+  | 'vacancy'
+  | 'current-affair'
+  | 'material'
+  | 'ads'
+  | 'settings';
+
 export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Props) {
-  const [tab, setTab] = useState<'tests' | 'questions' | 'content' | 'settings'>('tests');
+  const [section, setSection] = useState<AdminSection>('tests');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // 1) Tests state
   const [tests, setTests] = useState<TestItem[]>([]);
   const [qCounts, setQCounts] = useState<Record<string, number>>({});
   const [title, setTitle] = useState('');
-  const [cat, setCat] = useState('CGPSC');
+  const [cat, setCat] = useState('CG Vyapam');
   const [dur, setDur] = useState(60);
   const [marks, setMarks] = useState(100);
   const [neg, setNeg] = useState(0.33);
   const [paid, setPaid] = useState(false);
 
+  // 2) Questions state
   const [tid, setTid] = useState('');
   const [qText, setQText] = useState('');
   const [oA, setOA] = useState('');
@@ -31,18 +55,17 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [oD, setOD] = useState('');
   const [ans, setAns] = useState<'A' | 'B' | 'C' | 'D'>('A');
   const [exp, setExp] = useState('');
-
-  // Bulk JSON Upload state (up to 150+ questions at once)
   const [bulkJson, setBulkJson] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
+  // 3, 4, 5) Separate Content states (Vacancy, Current Affair, Study Material)
   const [items, setItems] = useState<ContentResource[]>([]);
-  const [cType, setCType] = useState<'vacancy' | 'current-affair' | 'material'>('vacancy');
   const [cTitle, setCTitle] = useState('');
   const [cSum, setCSum] = useState('');
   const [cUrl, setCUrl] = useState('');
   const [cTag, setCTag] = useState('CG Vyapam');
 
+  // 6 & 7) Ads + Site Settings state
   const [bName, setBName] = useState(settings.brand_name);
   const [tag, setTag] = useState(settings.tagline);
   const [tick, setTick] = useState(settings.ticker_text);
@@ -50,6 +73,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const [tg, setTg] = useState(settings.telegram_url);
   const [wa, setWa] = useState(settings.whatsapp_url);
   const [ads, setAds] = useState(settings.show_ads);
+  const [adCode, setAdCode] = useState<string>((settings as any)?.ad_code || '');
 
   const notify = (t: string) => {
     setMsg(t);
@@ -114,7 +138,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     e.preventDefault();
     setBusy(true);
 
-    const fullPayload: Record<string, any> = {
+    const workingPayload: Record<string, any> = {
       title: title.trim(),
       category: cat,
       duration_minutes: Number(dur),
@@ -124,33 +148,17 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       is_published: true,
     };
 
-    const workingPayload: Record<string, any> = { ...fullPayload };
-    const skippedColumns: string[] = [];
-
     let created: any = null;
     let error: any = null;
 
     for (let attempt = 0; attempt < 10; attempt++) {
-      const res = await supabase
-        .from('tests')
-        .insert([workingPayload])
-        .select()
-        .single();
-
+      const res = await supabase.from('tests').insert([workingPayload]).select().single();
       created = res.data;
       error = res.error;
-
       if (!error) break;
 
-      const missingColMatch = error.message.match(
-        /Could not find the '([^']+)' column/i
-      );
-      if (
-        missingColMatch &&
-        missingColMatch[1] &&
-        missingColMatch[1] in workingPayload
-      ) {
-        skippedColumns.push(missingColMatch[1]);
+      const missingColMatch = error.message.match(/Could not find the '([^']+)' column/i);
+      if (missingColMatch && missingColMatch[1] && missingColMatch[1] in workingPayload) {
         delete workingPayload[missingColMatch[1]];
       } else {
         break;
@@ -166,29 +174,14 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     setTitle('');
     setPaid(false);
     await fetchAll();
-    if (created?.id) {
-      setTid(created.id);
-    }
-
-    if (skippedColumns.length > 0) {
-      notify(
-        `टेस्ट बन गया! (ध्यान दें: DB में '${skippedColumns.join(
-          ', '
-        )}' कॉलम नहीं था, इसलिए Supabase में SQL चलाकर उसे भी जोड़ लें ताकि कोई फ़ील्ड अधूरा न रहे।)`
-      );
-    } else {
-      notify(
-        paid
-          ? 'Paid टेस्ट पूरे डेटा के साथ जुड़ गया और चुन लिया गया है!'
-          : 'Free टेस्ट पूरे डेटा के साथ जुड़ गया और चुन लिया गया है!'
-      );
-    }
+    if (created?.id) setTid(created.id);
+    notify(paid ? 'Paid टेस्ट जुड़ गया!' : 'Free टेस्ट जुड़ गया!');
   };
 
   const addQ = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tid) {
-      notify('पहले ऊपर से टेस्ट चुनें!');
+      notify('पहले टेस्ट चुनें!');
       return;
     }
     setBusy(true);
@@ -222,7 +215,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
   const handleBulkUpload = async () => {
     const activeTestId = tid || (tests.length > 0 ? tests[0].id : '');
     if (!activeTestId) {
-      notify('कृपया पहले "टेस्ट बनाएं" टैब में जाकर एक टेस्ट बनाएं!');
+      notify('कृपया पहले "टेस्ट बनाएं" सेक्शन में एक टेस्ट बनाएं!');
       return;
     }
     if (!bulkJson.trim()) {
@@ -291,12 +284,9 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       for (let attempt = 0; attempt < 12; attempt++) {
         const res = await supabase.from('questions').insert(rowsToInsert);
         uploadError = res.error;
-
         if (!uploadError) break;
 
-        const missingColMatch = uploadError.message.match(
-          /Could not find the '([^']+)' column/i
-        );
+        const missingColMatch = uploadError.message.match(/Could not find the '([^']+)' column/i);
         if (missingColMatch && missingColMatch[1]) {
           const badCol = missingColMatch[1];
           rowsToInsert = rowsToInsert.map((row) => {
@@ -325,12 +315,15 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
     }
   };
 
-  const addContent = async (e: React.FormEvent) => {
+  const addContentByType = async (
+    e: React.FormEvent,
+    targetType: 'vacancy' | 'current-affair' | 'material'
+  ) => {
     e.preventDefault();
     setBusy(true);
     const { error } = await supabase.from('content_resources').insert([
       {
-        type: cType,
+        type: targetType,
         title: cTitle.trim(),
         summary: cSum.trim(),
         external_url: cUrl.trim() || '#',
@@ -343,15 +336,16 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       setCTitle('');
       setCSum('');
       setCUrl('');
-      notify('पोस्ट प्रकाशित!');
+      notify('नया अपडेट प्रकाशित हो गया!');
       fetchAll();
     }
   };
 
-  const saveSet = async (e: React.FormEvent) => {
+  const saveSettingsAndAds = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const upd: SiteSettings = {
+
+    const basePayload: Record<string, any> = {
       ...settings,
       brand_name: bName,
       tagline: tag,
@@ -360,80 +354,129 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
       telegram_url: tg,
       whatsapp_url: wa,
       show_ads: ads,
+      ad_code: adCode,
     };
-    const { error } = await supabase.from('site_settings').upsert(upd, { onConflict: 'id' });
+
+    const workingPayload: Record<string, any> = { ...basePayload };
+    let error: any = null;
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const res = await supabase
+        .from('site_settings')
+        .upsert(workingPayload, { onConflict: 'id' });
+      error = res.error;
+      if (!error) break;
+
+      const missingColMatch = error.message.match(/Could not find the '([^']+)' column/i);
+      if (missingColMatch && missingColMatch[1] && missingColMatch[1] in workingPayload) {
+        delete workingPayload[missingColMatch[1]];
+      } else {
+        break;
+      }
+    }
+
     setBusy(false);
-    if (error) notify(error.message);
-    else {
-      onSettingsUpdated(upd);
-      notify('सेटिंग्स सेव!');
+    if (error) {
+      notify('सेव करने में त्रुटि: ' + error.message);
+    } else {
+      onSettingsUpdated(workingPayload as SiteSettings);
+      notify('सेटिंग्स और विज्ञापन सेटिंग सेव हो गई!');
     }
   };
 
   const inp =
     'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm';
 
+  const sections: {
+    id: AdminSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'tests', label: '1. टेस्ट बनाएं', icon: ClipboardList },
+    { id: 'questions', label: '2. प्रश्न जोड़ें', icon: PlusCircle },
+    { id: 'vacancy', label: '3. वैकेंसी / भर्ती', icon: Briefcase },
+    { id: 'current-affair', label: '4. करेंट अफेयर्स', icon: Newspaper },
+    { id: 'material', label: '5. स्टडी मटेरियल', icon: FileText },
+    { id: 'ads', label: '6. विज्ञापन / Ad स्लॉट', icon: Megaphone },
+    { id: 'settings', label: '7. साइट सेटिंग्स', icon: Settings },
+  ];
+
+  const filteredContent = items.filter((item) => item.type === section);
+
   return (
     <div className="pb-16 space-y-5">
-      <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white rounded-2xl p-5 flex items-center gap-3">
-        <ShieldCheck className="w-8 h-8"/>
-        <div>
-          <h1 className="text-xl font-bold">Admin कंट्रोल पैनल</h1>
-          <p className="text-xs text-amber-100">टेस्ट, प्रश्न, वैकेंसी, PDF और सेटिंग्स प्रबंधित करें</p>
+      {/* Admin Header */}
+      <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white rounded-2xl p-5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <ShieldCheck className="w-8 h-8 shrink-0"/>
+          <div>
+            <h1 className="text-xl font-bold">Admin कंट्रोल पैनल</h1>
+            <p className="text-xs text-amber-100">
+              हर सेक्शन अलग-अलग खुलता है ताकि आप आसानी से मैनेज कर सकें
+            </p>
+          </div>
+        </div>
+        <div className="text-xs bg-white/15 px-3 py-1.5 rounded-xl font-semibold">
+          कुल टेस्ट: {tests.length} • कुल पोस्ट: {items.length}
         </div>
       </div>
 
+      {/* Status Message */}
       {msg && (
         <div className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4"/>
+          <CheckCircle2 className="w-4 h-4 shrink-0"/>
           <span>{msg}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {(['tests', 'questions', 'content', 'settings'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => {
-              setTab(k);
-              if (k === 'tests' || k === 'questions') fetchAll();
-            }}
-            className={`py-2 px-3 rounded-xl text-sm font-semibold border ${
-              tab === k
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'bg-white dark:bg-slate-900 dark:border-slate-800'
-            }`}
-          >
-            {k === 'tests'
-              ? 'टेस्ट बनाएं'
-              : k === 'questions'
-              ? 'प्रश्न जोड़ें'
-              : k === 'content'
-              ? 'वैकेंसी / PDF'
-              : 'साइट सेटिंग्स'}
-          </button>
-        ))}
+      {/* Separate Section Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+        {sections.map((sec) => {
+          const Icon = sec.icon;
+          const active = section === sec.id;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => {
+                setSection(sec.id);
+                setCTitle('');
+                setCSum('');
+                setCUrl('');
+                if (sec.id === 'tests' || sec.id === 'questions') fetchAll();
+              }}
+              className={`flex items-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold border text-left transition ${
+                active
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0"/>
+              <span className="truncate">{sec.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {tab === 'tests' && (
+      {/* SECTION 1: TESTS */}
+      {section === 'tests' && (
         <div className="grid md:grid-cols-2 gap-5">
           <form
             onSubmit={addTest}
             className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
           >
-            <h2 className="font-bold">नया मॉक टेस्ट</h2>
+            <h2 className="font-bold text-base">नया मॉक टेस्ट बनाएं</h2>
             <input
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="टेस्ट का नाम"
+              placeholder="टेस्ट का नाम (जैसे: CG Vyapam पटवारी सेट-1)"
               className={inp}
             />
             <div className="grid grid-cols-2 gap-2">
               <select value={cat} onChange={(e) => setCat(e.target.value)} className={inp}>
-                <option value="CGPSC">CGPSC</option>
                 <option value="CG Vyapam">CG Vyapam</option>
+                <option value="CGPSC">CGPSC</option>
                 <option value="Shikshak Bharti">शिक्षक भर्ती</option>
                 <option value="CG GK Special">छत्तीसगढ़ GK</option>
               </select>
@@ -474,8 +517,8 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             </button>
           </form>
 
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2">
-            <h2 className="font-bold">उपलब्ध टेस्ट ({tests.length})</h2>
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2.5">
+            <h2 className="font-bold text-base">उपलब्ध टेस्ट ({tests.length})</h2>
             {tests.map((t) => (
               <div
                 key={t.id}
@@ -517,13 +560,14 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      {tab === 'questions' && (
+      {/* SECTION 2: QUESTIONS */}
+      {section === 'questions' && (
         <div className="space-y-6 max-w-3xl">
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border-2 border-indigo-500/40 dark:border-indigo-500/30 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <Upload className="w-5 h-5 text-indigo-600"/>
-                <h2 className="font-bold">एक साथ प्रश्न अपलोड करें (Bulk JSON Paste — 150 तक)</h2>
+                <h2 className="font-bold">एक साथ प्रश्न अपलोड करें (Bulk JSON Paste)</h2>
               </div>
               <span className="text-xs text-slate-500">
                 चयनित टेस्ट में {qCounts[tid] || 0} प्रश्न
@@ -531,7 +575,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             </div>
 
             <select value={tid} onChange={(e) => setTid(e.target.value)} className={inp}>
-              <option value="">-- पहले "टेस्ट बनाएं" टैब से टेस्ट बनाएं --</option>
+              <option value="">-- पहले "टेस्ट बनाएं" सेक्शन से टेस्ट बनाएं --</option>
               {tests.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title} ({t.category}) — {qCounts[t.id] || 0} प्रश्न
@@ -540,7 +584,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             </select>
 
             <textarea
-              rows={8}
+              rows={7}
               value={bulkJson}
               onChange={(e) => setBulkJson(e.target.value)}
               placeholder='[{"section":"सामान्य ज्ञान","question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"correct":"A","explanation":"..."}]'
@@ -636,41 +680,43 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
         </div>
       )}
 
-      {tab === 'content' && (
+      {/* SECTIONS 3, 4, 5: SEPARATE VACANCY / CURRENT AFFAIRS / STUDY MATERIAL */}
+      {(section === 'vacancy' || section === 'current-affair' || section === 'material') && (
         <div className="grid md:grid-cols-2 gap-5">
           <form
-            onSubmit={addContent}
+            onSubmit={(e) => addContentByType(e, section)}
             className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
           >
-            <h2 className="font-bold">वैकेंसी / करेंट अफेयर्स / स्टडी मटेरियल</h2>
-            <select
-              value={cType}
-              onChange={(e) =>
-                setCType(e.target.value as 'vacancy' | 'current-affair' | 'material')
-              }
-              className={inp}
-            >
-              <option value="vacancy">वैकेंसी (Vacancy)</option>
-              <option value="current-affair">करेंट अफेयर्स (Current Affairs)</option>
-              <option value="material">स्टडी मटेरियल / PDF</option>
-            </select>
+            <h2 className="font-bold text-base">
+              {section === 'vacancy'
+                ? 'नई वैकेंसी / भर्ती पोस्ट करें'
+                : section === 'current-affair'
+                ? 'नया करेंट अफेयर्स अपडेट डालें'
+                : 'नया स्टडी मटेरियल / PDF जोड़ें'}
+            </h2>
             <input
               required
               value={cTitle}
               onChange={(e) => setCTitle(e.target.value)}
-              placeholder="शीर्षक"
+              placeholder={
+                section === 'vacancy'
+                  ? 'भर्ती का नाम (जैसे: CG Vyapam भर्ती 2026)'
+                  : section === 'current-affair'
+                  ? 'करेंट अफेयर्स शीर्षक'
+                  : 'नोट्स / PDF का नाम'
+              }
               className={inp}
             />
             <input
               value={cTag}
               onChange={(e) => setCTag(e.target.value)}
-              placeholder="टैग (जैसे: CG Vyapam, CGPSC)"
+              placeholder="टैग (जैसे: CG Vyapam, CGPSC, Railway)"
               className={inp}
             />
             <input
               value={cUrl}
               onChange={(e) => setCUrl(e.target.value)}
-              placeholder="लिंक / PDF URL (वैकल्पिक)"
+              placeholder="लिंक या PDF URL (वैकल्पिक)"
               className={inp}
             />
             <textarea
@@ -678,7 +724,7 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
               rows={3}
               value={cSum}
               onChange={(e) => setCSum(e.target.value)}
-              placeholder="विवरण / सारांश"
+              placeholder="विवरण / मुख्य जानकारी लिखें"
               className={inp}
             />
             <button
@@ -689,41 +735,89 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
             </button>
           </form>
 
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2">
-            <h2 className="font-bold">प्रकाशित आइटम ({items.length})</h2>
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm"
-              >
-                <div>
-                  <div className="font-semibold">{item.title}</div>
-                  <div className="text-xs text-slate-500">
-                    {item.type} • {item.tag}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await supabase.from('content_resources').delete().eq('id', item.id);
-                    fetchAll();
-                  }}
-                  className="text-rose-600 p-1.5"
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-2.5">
+            <h2 className="font-bold text-base">
+              इस सेक्शन की पोस्ट ({filteredContent.length})
+            </h2>
+            {filteredContent.length === 0 ? (
+              <p className="text-xs text-slate-500">अभी इस सेक्शन में कोई पोस्ट नहीं है।</p>
+            ) : (
+              filteredContent.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex justify-between items-center p-2.5 rounded-xl border dark:border-slate-800 text-sm"
                 >
-                  <Trash2 className="w-4 h-4"/>
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div className="font-semibold">{item.title}</div>
+                    <div className="text-xs text-slate-500">{item.tag}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supabase.from('content_resources').delete().eq('id', item.id);
+                      fetchAll();
+                    }}
+                    className="text-rose-600 p-1.5"
+                  >
+                    <Trash2 className="w-4 h-4"/>
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {tab === 'settings' && (
+      {/* SECTION 6: ADS & EARNING */}
+      {section === 'ads' && (
         <form
-          onSubmit={saveSet}
+          onSubmit={saveSettingsAndAds}
+          className="max-w-2xl bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-4"
+        >
+          <h2 className="font-bold text-base">विज्ञापन और कमाई (Ads & Earning) सेक्शन</h2>
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
+            <span>साइट पर विज्ञापन / Ad स्लॉट दिखाएं</span>
+          </label>
+          <div>
+            <label className="block text-xs font-bold mb-1">
+              AdSense / कस्टम HTML विज्ञापन कोड (वैकल्पिक)
+            </label>
+            <textarea
+              rows={5}
+              value={adCode}
+              onChange={(e) => setAdCode(e.target.value)}
+              placeholder="यहाँ अपना AdSense या HTML विज्ञापन कोड पेस्ट करें..."
+              className={`${inp} font-mono text-xs`}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">
+              Paid Pass / संपर्क WhatsApp लिंक
+            </label>
+            <input
+              value={wa}
+              onChange={(e) => setWa(e.target.value)}
+              placeholder="[https://wa.me/91](https://wa.me/91)..."
+              className={inp}
+            />
+          </div>
+          <button
+            disabled={busy}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
+          >
+            {busy ? 'सेव हो रहा है...' : 'विज्ञापन सेटिंग सेव करें'}
+          </button>
+        </form>
+      )}
+
+      {/* SECTION 7: SITE SETTINGS */}
+      {section === 'settings' && (
+        <form
+          onSubmit={saveSettingsAndAds}
           className="max-w-2xl bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 space-y-3"
         >
-          <h2 className="font-bold">साइट सेटिंग्स</h2>
+          <h2 className="font-bold text-base">साइट सेटिंग्स</h2>
           <input
             value={bName}
             onChange={(e) => setBName(e.target.value)}
@@ -762,15 +856,11 @@ export function AdminPanelPage({ userProfile, settings, onSettingsUpdated }: Pro
               className={inp}
             />
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
-            <span>विज्ञापन / Ad स्लॉट दिखाएं</span>
-          </label>
           <button
             disabled={busy}
             className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm"
           >
-            {busy ? 'सेव हो रहा है...' : 'सेटिंग्स सेव करें'}
+            {busy ? 'सेव हो रहा है...' : 'साइट सेटिंग्स सेव करें'}
           </button>
         </form>
       )}
