@@ -15,3 +15,4 @@ export * from './adminSeed.js';
 export * from './demoAudit.js';
 export * from './testBundleValidator.js';
 export * from './safeTestRegistrar.js';
+export * from './batchTestRegistrar.js';
