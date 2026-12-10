@@ -1,0 +1,224 @@
+import { assertBalancedEntries, type LedgerEntryInput } from './ledgerGuard.js';
+
+export interface SaleBreakdownInput {
+  grossListPaise: number;
+  discountPaise: number;
+  netCollectedPaise: number;
+  taxableNetPaise: number;
+  gstPaise: number;
+}
+
+export function buildCaptureJournalEntries(input: SaleBreakdownInput): LedgerEntryInput[] {
+  const { grossListPaise, discountPaise, netCollectedPaise, taxableNetPaise, gstPaise } = input;
+
+  if (grossListPaise !== discountPaise + netCollectedPaise) {
+    throw new Error(
+      `INVALID_SALE_BREAKDOWN: grossListPaise(${grossListPaise}) !== discountPaise(${discountPaise}) + netCollectedPaise(${netCollectedPaise})`
+    );
+  }
+  if (netCollectedPaise !== taxableNetPaise + gstPaise) {
+    throw new Error(
+      `INVALID_TAX_SPLIT: netCollectedPaise(${netCollectedPaise}) !== taxableNetPaise(${taxableNetPaise}) + gstPaise(${gstPaise})`
+    );
+  }
+
+  const unearnedNetPaise = netCollectedPaise - discountPaise;
+  if (unearnedNetPaise <= 0) {
+    throw new Error(`INVALID_UNEARNED_AMOUNT: unearnedNetPaise=${unearnedNetPaise}`);
+  }
+
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'ASSET_GATEWAY_RECEIVABLE',
+      eventType: 'GROSS_CAPTURE',
+      direction: 'DEBIT',
+      amountPaise: netCollectedPaise,
+    },
+    {
+      accountCode: 'LIABILITY_UNEARNED_REVENUE',
+      eventType: 'NET_REVENUE',
+      direction: 'CREDIT',
+      amountPaise: unearnedNetPaise,
+    },
+    {
+      accountCode: 'LIABILITY_GST_OUTPUT',
+      eventType: 'TAX_LIABILITY',
+      direction: 'CREDIT',
+      amountPaise: gstPaise,
+    },
+  ];
+
+  if (discountPaise > 0) {
+    entries.splice(1, 0, {
+      accountCode: 'EXPENSE_PROMO_DISCOUNT',
+      eventType: 'COUPON_DISCOUNT',
+      direction: 'DEBIT',
+      amountPaise: discountPaise,
+    });
+  }
+
+  assertBalancedEntries(entries);
+  return entries;
+}
+
+export function buildRevenueRecognitionEntries(recognizedNetPaise: number): LedgerEntryInput[] {
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'LIABILITY_UNEARNED_REVENUE',
+      eventType: 'NET_REVENUE',
+      direction: 'DEBIT',
+      amountPaise: recognizedNetPaise,
+    },
+    {
+      accountCode: 'REVENUE_SUBSCRIPTION_SALES',
+      eventType: 'NET_REVENUE',
+      direction: 'CREDIT',
+      amountPaise: recognizedNetPaise,
+    },
+  ];
+
+  assertBalancedEntries(entries);
+  return entries;
+}
+
+export function buildSettlementEntries(
+  netSettledPaise: number,
+  gatewayFeePaise: number
+): LedgerEntryInput[] {
+  const grossSettledPaise = netSettledPaise + gatewayFeePaise;
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'ASSET_BANK_MAIN',
+      eventType: 'NET_SETTLEMENT',
+      direction: 'DEBIT',
+      amountPaise: netSettledPaise,
+    },
+    {
+      accountCode: 'ASSET_GATEWAY_RECEIVABLE',
+      eventType: 'NET_SETTLEMENT',
+      direction: 'CREDIT',
+      amountPaise: grossSettledPaise,
+    },
+  ];
+
+  if (gatewayFeePaise > 0) {
+    entries.splice(1, 0, {
+      accountCode: 'EXPENSE_GATEWAY_FEE',
+      eventType: 'GATEWAY_FEE',
+      direction: 'DEBIT',
+      amountPaise: gatewayFeePaise,
+    });
+  }
+
+  assertBalancedEntries(entries);
+  return entries;
+}
+
+export function buildFailedSettlementReversalEntries(
+  reversedAmountPaise: number
+): LedgerEntryInput[] {
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'ASSET_GATEWAY_RECEIVABLE',
+      eventType: 'SETTLEMENT_FAILED',
+      direction: 'DEBIT',
+      amountPaise: reversedAmountPaise,
+    },
+    {
+      accountCode: 'ASSET_BANK_MAIN',
+      eventType: 'SETTLEMENT_FAILED',
+      direction: 'CREDIT',
+      amountPaise: reversedAmountPaise,
+    },
+  ];
+
+  assertBalancedEntries(entries);
+  return entries;
+}
+
+export function buildRefundEntries(
+  reversedNetRevenuePaise: number,
+  reversedGstPaise: number
+): LedgerEntryInput[] {
+  const totalRefundPaise = reversedNetRevenuePaise + reversedGstPaise;
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'REVENUE_SUBSCRIPTION_SALES',
+      eventType: 'REFUND_OUTFLOW',
+      direction: 'DEBIT',
+      amountPaise: reversedNetRevenuePaise,
+    },
+    {
+      accountCode: 'LIABILITY_GST_OUTPUT',
+      eventType: 'TAX_CREDIT_NOTE',
+      direction: 'DEBIT',
+      amountPaise: reversedGstPaise,
+    },
+    {
+      accountCode: 'ASSET_GATEWAY_RECEIVABLE',
+      eventType: 'REFUND_OUTFLOW',
+      direction: 'CREDIT',
+      amountPaise: totalRefundPaise,
+    },
+  ];
+
+  assertBalancedEntries(entries);
+  return entries;
+}
+
+export function buildChargebackHoldEntries(holdAmountPaise: number): LedgerEntryInput[] {
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'ASSET_GATEWAY_RECEIVABLE',
+      eventType: 'CHARGEBACK_HOLD',
+      direction: 'DEBIT',
+      amountPaise: holdAmountPaise,
+    },
+    {
+      accountCode: 'LIABILITY_CHARGEBACK_HOLD',
+      eventType: 'CHARGEBACK_HOLD',
+      direction: 'CREDIT',
+      amountPaise: holdAmountPaise,
+    },
+  ];
+
+  assertBalancedEntries(entries);
+  return entries;
+}
+
+export function buildChargebackLostEntries(
+  holdAmountPaise: number,
+  reversedNetRevenuePaise: number,
+  reversedGstPaise: number
+): LedgerEntryInput[] {
+  const totalGatewayClawbackPaise = holdAmountPaise + reversedNetRevenuePaise + reversedGstPaise;
+  const entries: LedgerEntryInput[] = [
+    {
+      accountCode: 'LIABILITY_CHARGEBACK_HOLD',
+      eventType: 'CHARGEBACK_REVERSAL',
+      direction: 'DEBIT',
+      amountPaise: holdAmountPaise,
+    },
+    {
+      accountCode: 'REVENUE_SUBSCRIPTION_SALES',
+      eventType: 'REFUND_OUTFLOW',
+      direction: 'DEBIT',
+      amountPaise: reversedNetRevenuePaise,
+    },
+    {
+      accountCode: 'LIABILITY_GST_OUTPUT',
+      eventType: 'TAX_CREDIT_NOTE',
+      direction: 'DEBIT',
+      amountPaise: reversedGstPaise,
+    },
+    {
+      accountCode: 'ASSET_GATEWAY_RECEIVABLE',
+      eventType: 'CHARGEBACK_REVERSAL',
+      direction: 'CREDIT',
+      amountPaise: totalGatewayClawbackPaise,
+    },
+  ];
+
+  assertBalancedEntries(entries);
+  return entries;
+}
