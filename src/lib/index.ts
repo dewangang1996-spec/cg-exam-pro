@@ -28,3 +28,4 @@ export * from './studentStatsHelper.js';
 export * from './negativeMarkingHelper.js';
 export * from './syllabusTagHelper.js';
 export * from './liveVerificationGuide.js';
+export * from './questionValidatorHelper.js';
