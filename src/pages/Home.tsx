@@ -8,6 +8,14 @@ import AdSlot from '../components/AdSlot';
 
 export const TEST_SELECT = '*, exam_questions(count)';
 
+const EXAM_CORNERS = [
+  { slug: 'cgpsc', name: 'CGPSC', emoji: '🏛️', description: 'राज्य सेवा, प्रीलिम्स व अन्य CGPSC परीक्षाएं' },
+  { slug: 'cg-vyapam', name: 'CG Vyapam', emoji: '📝', description: 'पटवारी, छात्रावास अधीक्षक, RI व अन्य भर्ती' },
+  { slug: 'state-other-exams', name: 'State Other Exams', emoji: '🛡️', description: 'अन्य राज्य परीक्षाएं व विभागीय भर्तियां' },
+  { slug: 'central-exams', name: 'Central Exams', emoji: '🇮🇳', description: 'SSC, Railway, Banking व केंद्र स्तरीय परीक्षाएं' },
+  { slug: 'teaching-exams', name: 'Teaching Exams', emoji: '📚', description: 'CG TET, CTET, सहायक शिक्षक व शिक्षक भर्ती' },
+];
+
 export default function Home() {
   const { categories, session, member, settings } = useStore();
   const [tests, setTests] = useState<Test[]>([]);
@@ -71,22 +79,49 @@ export default function Home() {
 
       <AdSlot />
 
-      {/* CATEGORIES */}
+      {/* 5 EXAM CORNERS */}
       <section>
         <div className="flex items-end justify-between mb-4">
-          <h2 className="text-2xl font-bold">अपनी परीक्षा चुनें</h2>
-          <a href="#/exams" className="text-sm font-semibold text-brand-600 dark:text-brand-100 inline-flex items-center gap-1">सभी टेस्ट <ArrowRight className="w-4 h-4" /></a>
+          <h2 className="text-2xl font-bold">परीक्षा कॉर्नर</h2>
+          <a href="#/exams" className="text-sm font-semibold text-brand-600 dark:text-brand-100 inline-flex items-center gap-1">सभी कॉर्नर <ArrowRight className="w-4 h-4" /></a>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {activeCats.map((c) => (
-            <a key={c.id} href={`#/exam/${c.slug}`} className="card p-4 sm:p-5 group hover:border-brand-500/40 hover:shadow-lift transition">
-              <span className="text-3xl">{c.emoji}</span>
-              <p className="mt-3 font-display text-lg font-bold leading-tight group-hover:text-brand-600 dark:group-hover:text-brand-100">{c.name}</p>
-              <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400 line-clamp-2">{c.description}</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          {EXAM_CORNERS.map((corner) => (
+            <a
+              key={corner.slug}
+              href={`#/exam/${corner.slug}`}
+              className="card p-4 sm:p-5 group hover:border-brand-500/40 hover:shadow-lift transition"
+            >
+              <span className="text-3xl">{corner.emoji}</span>
+              <p className="mt-3 font-display text-base sm:text-lg font-bold leading-tight group-hover:text-brand-600 dark:group-hover:text-brand-100">
+                {corner.name}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                {corner.description}
+              </p>
             </a>
           ))}
         </div>
       </section>
+
+      {/* CATEGORIES */}
+      {activeCats.length > 0 && (
+        <section>
+          <div className="flex items-end justify-between mb-4">
+            <h2 className="text-2xl font-bold">अपनी परीक्षा चुनें</h2>
+            <a href="#/exams" className="text-sm font-semibold text-brand-600 dark:text-brand-100 inline-flex items-center gap-1">सभी टेस्ट <ArrowRight className="w-4 h-4" /></a>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {activeCats.map((c) => (
+              <a key={c.id} href={`#/exam/${c.slug}`} className="card p-4 sm:p-5 group hover:border-brand-500/40 hover:shadow-lift transition">
+                <span className="text-3xl">{c.emoji}</span>
+                <p className="mt-3 font-display text-lg font-bold leading-tight group-hover:text-brand-600 dark:group-hover:text-brand-100">{c.name}</p>
+                <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400 line-clamp-2">{c.description}</p>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {live.length > 0 && (
         <section>
