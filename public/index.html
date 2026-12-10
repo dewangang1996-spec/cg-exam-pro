@@ -80,11 +80,6 @@
       margin: 0 0 14px;
       color: var(--muted);
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 12px;
-    }
     .option-btn {
       width: 100%;
       text-align: left;
@@ -101,7 +96,7 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-top: 12px;
+      margin-top: 14px;
     }
     .status-bar {
       font-size: 0.85rem;
@@ -134,35 +129,22 @@
     <section class="card hero">
       <h1 id="heroTitle">छत्तीसगढ़ प्रतियोगी परीक्षा CBT अभ्यास पोर्टल</h1>
       <p id="heroSubtitle">CGPSC, CG Vyapam और अन्य परीक्षाओं के लिए मोबाइल-फ्रेंडली CBT मॉक टेस्ट व क्विज़ प्लेटफॉर्म।</p>
-      <div class="grid">
-        <div class="card">
-          <strong id="feat1Title">CBT मॉक इंजन</strong>
-          <p id="feat1Desc" class="status-bar">ऑप्शन शफलिंग, नेगेटिव मार्किंग और सेशन सिंक सपोर्ट।</p>
-        </div>
-        <div class="card">
-          <strong id="feat2Title">रैंकिंग व लीडरबोर्ड</strong>
-          <p id="feat2Desc" class="status-bar">रिज़ल्ट जारी होने के बाद पारदर्शी रैंक और परसेंटाइल।</p>
-        </div>
-      </div>
     </section>
 
     <section class="card" aria-label="CBT Mock Attempt Console">
       <div id="qMeta" class="status-bar">Test: cg-demo-1 | Attempt: Not started</div>
-      <h2 id="qPrompt" style="margin: 6px 0 10px; font-size: 1.1rem;">
-        छत्तीसगढ़ राज्य का गठन किस तिथि को हुआ था?
+      <h2 id="qPrompt" style="margin: 8px 0 10px; font-size: 1.1rem;">
+        "Start Demo Attempt" दबाकर प्रश्न लोड करें।
       </h2>
-      <div id="optionsList">
-        <button class="option-btn" type="button" data-key="A">A. 1 नवंबर 1956</button>
-        <button class="option-btn" type="button" data-key="B">B. 1 नवंबर 2000</button>
-        <button class="option-btn" type="button" data-key="C">C. 9 नवंबर 2000</button>
-        <button class="option-btn" type="button" data-key="D">D. 15 नवंबर 2000</button>
-      </div>
+      <div id="optionsList"></div>
       <div class="actions-row">
-        <button id="syncBtn" type="button">Sync Answer</button>
+        <button id="prevBtn" type="button">Previous</button>
+        <button id="nextBtn" type="button">Next</button>
+        <button id="syncBtn" type="button">Sync Answers</button>
         <button id="submitBtn" class="primary" type="button">Submit Attempt</button>
       </div>
       <div id="apiStatus" class="status-bar">Status: Ready</div>
-      <pre id="outputBox">{ "info": "Click Start Demo Attempt or Leaderboard to test /api/v1" }</pre>
+      <pre id="outputBox">{ "info": "Click Start Demo Attempt to fetch shuffled questions from /api/v1" }</pre>
     </section>
   </main>
 
@@ -172,68 +154,77 @@
         toggle: 'English',
         heroTitle: 'छत्तीसगढ़ प्रतियोगी परीक्षा CBT अभ्यास पोर्टल',
         heroSubtitle: 'CGPSC, CG Vyapam और अन्य परीक्षाओं के लिए मोबाइल-फ्रेंडली CBT मॉक टेस्ट व क्विज़ प्लेटफॉर्म।',
-        feat1Title: 'CBT मॉक इंजन',
-        feat1Desc: 'ऑप्शन शफलिंग, नेगेटिव मार्किंग और सेशन सिंक सपोर्ट।',
-        feat2Title: 'रैंकिंग व लीडरबोर्ड',
-        feat2Desc: 'रिज़ल्ट जारी होने के बाद पारदर्शी रैंक और परसेंटाइल।',
-        qPrompt: 'छत्तीसगढ़ राज्य का गठन किस तिथि को हुआ था?',
-        opts: {
-          A: 'A. 1 नवंबर 1956',
-          B: 'B. 1 नवंबर 2000',
-          C: 'C. 9 नवंबर 2000',
-          D: 'D. 15 नवंबर 2000'
-        }
+        emptyPrompt: '"Start Demo Attempt" दबाकर प्रश्न लोड करें।'
       },
       en: {
         toggle: 'हिन्दी',
         heroTitle: 'Chhattisgarh Competitive Exam CBT Practice Portal',
         heroSubtitle: 'Mobile-first CBT mock test and quiz portal for CGPSC, CG Vyapam, and state/central exams.',
-        feat1Title: 'CBT Mock Engine',
-        feat1Desc: 'Option shuffling, negative marking, and session sync support.',
-        feat2Title: 'Ranking & Leaderboard',
-        feat2Desc: 'Rank and percentile computation once official results are released.',
-        qPrompt: 'In which year was the state of Chhattisgarh formed?',
-        opts: {
-          A: 'A. 1 November 1956',
-          B: 'B. 1 November 2000',
-          C: 'C. 9 November 2000',
-          D: 'D. 15 November 2000'
-        }
+        emptyPrompt: 'Click "Start Demo Attempt" to load questions.'
       }
     };
 
     let lang = 'hi';
-    let selectedKey = null;
     let activeAttemptId = null;
-    let activeQuestionId = 'q_cg_1';
     let sessionEpoch = 1;
-    let clientSeq = 0;
+    let questions = [];
+    let currentIndex = 0;
+    let answersByQid = {};
     const deviceId = 'web_browser_demo';
 
     const langBtn = document.getElementById('langBtn');
     const startAttemptBtn = document.getElementById('startAttemptBtn');
     const loadLbBtn = document.getElementById('loadLbBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
     const syncBtn = document.getElementById('syncBtn');
     const submitBtn = document.getElementById('submitBtn');
-    const optionButtons = Array.from(document.querySelectorAll('.option-btn'));
+    const optionsList = document.getElementById('optionsList');
     const qMeta = document.getElementById('qMeta');
+    const qPrompt = document.getElementById('qPrompt');
     const apiStatus = document.getElementById('apiStatus');
     const outputBox = document.getElementById('outputBox');
 
-    function renderLang() {
+    function pickText(obj) {
+      if (!obj) return '';
+      return lang === 'hi' ? (obj.hi || obj.en || '') : (obj.en || obj.hi || '');
+    }
+
+    function renderAll() {
       const t = i18n[lang];
       document.documentElement.lang = lang;
       langBtn.textContent = t.toggle;
       document.getElementById('heroTitle').textContent = t.heroTitle;
       document.getElementById('heroSubtitle').textContent = t.heroSubtitle;
-      document.getElementById('feat1Title').textContent = t.feat1Title;
-      document.getElementById('feat1Desc').textContent = t.feat1Desc;
-      document.getElementById('feat2Title').textContent = t.feat2Title;
-      document.getElementById('feat2Desc').textContent = t.feat2Desc;
-      document.getElementById('qPrompt').textContent = t.qPrompt;
-      optionButtons.forEach((btn) => {
-        const key = btn.getAttribute('data-key');
-        if (key && t.opts[key]) btn.textContent = t.opts[key];
+
+      if (!questions.length) {
+        qPrompt.textContent = t.emptyPrompt;
+        optionsList.innerHTML = '';
+        return;
+      }
+
+      const q = questions[currentIndex];
+      const saved = answersByQid[q.questionId] || { selectedKeys: [], clientSeq: 0 };
+      qMeta.textContent =
+        'Test: cg-demo-1 | Q ' + (currentIndex + 1) + '/' + questions.length +
+        ' | Attempt: ' + activeAttemptId + ' | Epoch: ' + sessionEpoch;
+      qPrompt.textContent = 'Q' + q.questionNumber + '. ' + pickText(q.prompt);
+
+      optionsList.innerHTML = '';
+      (q.options || []).forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn' + (saved.selectedKeys.includes(opt.key) ? ' selected' : '');
+        btn.textContent = opt.key + '. ' + pickText(opt.label);
+        btn.addEventListener('click', () => {
+          const prevSeq = (answersByQid[q.questionId] && answersByQid[q.questionId].clientSeq) || 0;
+          answersByQid[q.questionId] = {
+            selectedKeys: [opt.key],
+            clientSeq: prevSeq + 1,
+          };
+          renderAll();
+        });
+        optionsList.appendChild(btn);
       });
     }
 
@@ -249,37 +240,50 @@
 
     langBtn.addEventListener('click', () => {
       lang = lang === 'hi' ? 'en' : 'hi';
-      renderLang();
+      renderAll();
     });
 
-    optionButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        optionButtons.forEach((b) => b.classList.remove('selected'));
-        btn.classList.add('selected');
-        selectedKey = btn.getAttribute('data-key');
-      });
+    prevBtn.addEventListener('click', () => {
+      if (currentIndex > 0) {
+        currentIndex -= 1;
+        renderAll();
+      }
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentIndex < questions.length - 1) {
+        currentIndex += 1;
+        renderAll();
+      }
     });
 
     startAttemptBtn.addEventListener('click', async () => {
       activeAttemptId = 'att_' + Date.now();
       sessionEpoch = 1;
-      clientSeq = 0;
-      apiStatus.textContent = 'Status: Starting attempt...';
+      answersByQid = {};
+      currentIndex = 0;
+      apiStatus.textContent = 'Status: Starting attempt and loading questions...';
+
       try {
-        const out = await callApi('/api/v1/attempts/start', 'POST', {
+        const startOut = await callApi('/api/v1/attempts/start', 'POST', {
           attemptId: activeAttemptId,
           userId: 'user_demo_web',
           testId: 'cg-demo-1',
           deviceId,
         });
-        if (out.json && out.json.ok && out.json.data) {
-          sessionEpoch = out.json.data.sessionEpoch || 1;
+        if (startOut.json && startOut.json.ok && startOut.json.data) {
+          sessionEpoch = startOut.json.data.sessionEpoch || 1;
         }
-        qMeta.textContent = 'Test: cg-demo-1 | Attempt: ' + activeAttemptId + ' | Epoch: ' + sessionEpoch;
-        apiStatus.textContent = 'Status (' + out.status + '): Attempt started';
-        outputBox.textContent = JSON.stringify(out.json, null, 2);
+
+        const stateOut = await callApi('/api/v1/attempts/' + encodeURIComponent(activeAttemptId) + '/state', 'GET');
+        if (stateOut.json && stateOut.json.ok && stateOut.json.data) {
+          questions = stateOut.json.data.questions || [];
+        }
+        renderAll();
+        apiStatus.textContent = 'Status (' + stateOut.status + '): Loaded ' + questions.length + ' questions';
+        outputBox.textContent = JSON.stringify(stateOut.json, null, 2);
       } catch (err) {
-        apiStatus.textContent = 'Status: Error starting attempt';
+        apiStatus.textContent = 'Status: Error loading attempt state';
         outputBox.textContent = String(err);
       }
     });
@@ -289,24 +293,22 @@
         apiStatus.textContent = 'Status: Start an attempt first';
         return;
       }
-      clientSeq += 1;
-      apiStatus.textContent = 'Status: Syncing answer...';
+      const answers = Object.entries(answersByQid).map(([questionId, val]) => ({
+        questionId,
+        selectedKeys: val.selectedKeys,
+        clientSeq: val.clientSeq,
+      }));
+      apiStatus.textContent = 'Status: Syncing answers...';
       try {
         const out = await callApi('/api/v1/attempts/' + encodeURIComponent(activeAttemptId) + '/sync', 'POST', {
           sessionEpoch,
           deviceId,
-          answers: [
-            {
-              questionId: activeQuestionId,
-              selectedKeys: selectedKey ? [selectedKey] : [],
-              clientSeq,
-            },
-          ],
+          answers,
         });
-        apiStatus.textContent = 'Status (' + out.status + '): Answer synced';
+        apiStatus.textContent = 'Status (' + out.status + '): Synced ' + answers.length + ' answer(s)';
         outputBox.textContent = JSON.stringify(out.json, null, 2);
       } catch (err) {
-        apiStatus.textContent = 'Status: Error syncing answer';
+        apiStatus.textContent = 'Status: Error syncing answers';
         outputBox.textContent = String(err);
       }
     });
@@ -341,6 +343,8 @@
         outputBox.textContent = String(err);
       }
     });
+
+    renderAll();
   </script>
 </body>
 </html>
