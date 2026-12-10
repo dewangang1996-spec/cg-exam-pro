@@ -1,7 +1,9 @@
 import { handleV1Request, type HttpMethod } from '../src/routes/v1Router.js';
 import { InMemoryV1Store } from '../src/lib/referenceStore.js';
+import { createCgDemoTestBundle } from '../src/lib/demoSeed.js';
 
 const sharedStore = new InMemoryV1Store();
+sharedStore.registerTest(createCgDemoTestBundle());
 
 interface VercelLikeRequest {
   method?: string;
