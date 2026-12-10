@@ -25,3 +25,4 @@ export * from './attemptSummaryHelper.js';
 export * from './leaderboardHelper.js';
 export * from './adminAuditHelper.js';
 export * from './studentStatsHelper.js';
+export * from './negativeMarkingHelper.js';
