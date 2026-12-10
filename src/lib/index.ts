@@ -19,3 +19,4 @@ export * from './batchTestRegistrar.js';
 export * from './repoCleanupGuide.js';
 export * from './releaseChecklist.js';
 export * from './liveVerifyHelper.js';
+export * from './cgExamPresets.js';
