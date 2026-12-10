@@ -40,6 +40,7 @@
     }
     .controls {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: center;
     }
@@ -96,10 +97,26 @@
       border-color: var(--primary);
       color: var(--primary);
     }
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
     .status-bar {
       font-size: 0.85rem;
       color: var(--muted);
       margin-top: 10px;
+      word-break: break-word;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+      margin: 10px 0 0;
     }
   </style>
 </head>
@@ -108,7 +125,8 @@
     <div class="brand">CG Exam Pro</div>
     <div class="controls">
       <button id="langBtn" type="button">English</button>
-      <button id="apiPingBtn" class="primary" type="button">Check /api/v1</button>
+      <button id="startAttemptBtn" class="primary" type="button">Start Demo Attempt</button>
+      <button id="loadLbBtn" type="button">Leaderboard</button>
     </div>
   </header>
 
@@ -128,10 +146,10 @@
       </div>
     </section>
 
-    <section class="card" aria-label="Sample CBT Question Preview">
-      <div id="qLabel" class="status-bar">डेमो प्रश्न (Sample CBT Question)</div>
+    <section class="card" aria-label="CBT Mock Attempt Console">
+      <div id="qMeta" class="status-bar">Test: cg-demo-1 | Attempt: Not started</div>
       <h2 id="qPrompt" style="margin: 6px 0 10px; font-size: 1.1rem;">
-        छत्तीसगढ़ राज्य का गठन किस वर्ष हुआ था?
+        छत्तीसगढ़ राज्य का गठन किस तिथि को हुआ था?
       </h2>
       <div id="optionsList">
         <button class="option-btn" type="button" data-key="A">A. 1 नवंबर 1956</button>
@@ -139,7 +157,12 @@
         <button class="option-btn" type="button" data-key="C">C. 9 नवंबर 2000</button>
         <button class="option-btn" type="button" data-key="D">D. 15 नवंबर 2000</button>
       </div>
-      <div id="apiStatus" class="status-bar">API Status: Ready</div>
+      <div class="actions-row">
+        <button id="syncBtn" type="button">Sync Answer</button>
+        <button id="submitBtn" class="primary" type="button">Submit Attempt</button>
+      </div>
+      <div id="apiStatus" class="status-bar">Status: Ready</div>
+      <pre id="outputBox">{ "info": "Click Start Demo Attempt or Leaderboard to test /api/v1" }</pre>
     </section>
   </main>
 
@@ -153,7 +176,7 @@
         feat1Desc: 'ऑप्शन शफलिंग, नेगेटिव मार्किंग और सेशन सिंक सपोर्ट।',
         feat2Title: 'रैंकिंग व लीडरबोर्ड',
         feat2Desc: 'रिज़ल्ट जारी होने के बाद पारदर्शी रैंक और परसेंटाइल।',
-        qPrompt: 'छत्तीसगढ़ राज्य का गठन किस वर्ष हुआ था?',
+        qPrompt: 'छत्तीसगढ़ राज्य का गठन किस तिथि को हुआ था?',
         opts: {
           A: 'A. 1 नवंबर 1956',
           B: 'B. 1 नवंबर 2000',
@@ -180,10 +203,22 @@
     };
 
     let lang = 'hi';
+    let selectedKey = null;
+    let activeAttemptId = null;
+    let activeQuestionId = 'q_cg_1';
+    let sessionEpoch = 1;
+    let clientSeq = 0;
+    const deviceId = 'web_browser_demo';
+
     const langBtn = document.getElementById('langBtn');
+    const startAttemptBtn = document.getElementById('startAttemptBtn');
+    const loadLbBtn = document.getElementById('loadLbBtn');
+    const syncBtn = document.getElementById('syncBtn');
+    const submitBtn = document.getElementById('submitBtn');
     const optionButtons = Array.from(document.querySelectorAll('.option-btn'));
-    const apiPingBtn = document.getElementById('apiPingBtn');
+    const qMeta = document.getElementById('qMeta');
     const apiStatus = document.getElementById('apiStatus');
+    const outputBox = document.getElementById('outputBox');
 
     function renderLang() {
       const t = i18n[lang];
@@ -202,6 +237,16 @@
       });
     }
 
+    async function callApi(path, method = 'GET', body = undefined) {
+      const res = await fetch(path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const json = await res.json();
+      return { status: res.status, json };
+    }
+
     langBtn.addEventListener('click', () => {
       lang = lang === 'hi' ? 'en' : 'hi';
       renderLang();
@@ -211,17 +256,89 @@
       btn.addEventListener('click', () => {
         optionButtons.forEach((b) => b.classList.remove('selected'));
         btn.classList.add('selected');
+        selectedKey = btn.getAttribute('data-key');
       });
     });
 
-    apiPingBtn.addEventListener('click', async () => {
-      apiStatus.textContent = 'API Status: Checking /api/v1...';
+    startAttemptBtn.addEventListener('click', async () => {
+      activeAttemptId = 'att_' + Date.now();
+      sessionEpoch = 1;
+      clientSeq = 0;
+      apiStatus.textContent = 'Status: Starting attempt...';
       try {
-        const res = await fetch('/api/v1');
-        const data = await res.json();
-        apiStatus.textContent = 'API Status (' + res.status + '): ' + JSON.stringify(data);
+        const out = await callApi('/api/v1/attempts/start', 'POST', {
+          attemptId: activeAttemptId,
+          userId: 'user_demo_web',
+          testId: 'cg-demo-1',
+          deviceId,
+        });
+        if (out.json && out.json.ok && out.json.data) {
+          sessionEpoch = out.json.data.sessionEpoch || 1;
+        }
+        qMeta.textContent = 'Test: cg-demo-1 | Attempt: ' + activeAttemptId + ' | Epoch: ' + sessionEpoch;
+        apiStatus.textContent = 'Status (' + out.status + '): Attempt started';
+        outputBox.textContent = JSON.stringify(out.json, null, 2);
       } catch (err) {
-        apiStatus.textContent = 'API Status: Local/static preview (' + (err && err.message ? err.message : 'offline') + ')';
+        apiStatus.textContent = 'Status: Error starting attempt';
+        outputBox.textContent = String(err);
+      }
+    });
+
+    syncBtn.addEventListener('click', async () => {
+      if (!activeAttemptId) {
+        apiStatus.textContent = 'Status: Start an attempt first';
+        return;
+      }
+      clientSeq += 1;
+      apiStatus.textContent = 'Status: Syncing answer...';
+      try {
+        const out = await callApi('/api/v1/attempts/' + encodeURIComponent(activeAttemptId) + '/sync', 'POST', {
+          sessionEpoch,
+          deviceId,
+          answers: [
+            {
+              questionId: activeQuestionId,
+              selectedKeys: selectedKey ? [selectedKey] : [],
+              clientSeq,
+            },
+          ],
+        });
+        apiStatus.textContent = 'Status (' + out.status + '): Answer synced';
+        outputBox.textContent = JSON.stringify(out.json, null, 2);
+      } catch (err) {
+        apiStatus.textContent = 'Status: Error syncing answer';
+        outputBox.textContent = String(err);
+      }
+    });
+
+    submitBtn.addEventListener('click', async () => {
+      if (!activeAttemptId) {
+        apiStatus.textContent = 'Status: Start an attempt first';
+        return;
+      }
+      apiStatus.textContent = 'Status: Submitting attempt...';
+      try {
+        const out = await callApi('/api/v1/attempts/' + encodeURIComponent(activeAttemptId) + '/submit', 'POST', {
+          sessionEpoch,
+          deviceId,
+        });
+        apiStatus.textContent = 'Status (' + out.status + '): Attempt submitted';
+        outputBox.textContent = JSON.stringify(out.json, null, 2);
+      } catch (err) {
+        apiStatus.textContent = 'Status: Error submitting attempt';
+        outputBox.textContent = String(err);
+      }
+    });
+
+    loadLbBtn.addEventListener('click', async () => {
+      apiStatus.textContent = 'Status: Loading leaderboard...';
+      try {
+        const out = await callApi('/api/v1/leaderboards/cg-demo-1', 'GET');
+        apiStatus.textContent = 'Status (' + out.status + '): Leaderboard loaded';
+        outputBox.textContent = JSON.stringify(out.json, null, 2);
+      } catch (err) {
+        apiStatus.textContent = 'Status: Error loading leaderboard';
+        outputBox.textContent = String(err);
       }
     });
   </script>
