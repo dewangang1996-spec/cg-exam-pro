@@ -1,0 +1,11 @@
+{
+  "name": "cg-exam-pro",
+  "version": "7.3.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
