@@ -1,155 +1,107 @@
 import { supabase } from '../lib/supabase';
 
 export interface BulkQuestionInput {
-  question_hi: string;
+  question_text?: string;
+  question_hi?: string;
   question_en?: string;
   option_a: string;
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_option: 'A' | 'B' | 'C' | 'D';
+  correct_option: 'A' | 'B' | 'C' | 'D' | string;
+  explanation?: string;
   explanation_hi?: string;
   explanation_en?: string;
-  subject_tag?: string;
+  subject?: string;
+  marks?: number;
 }
 
-export interface CreateTestPayload {
-  corner: string;
+export interface CreateUnifiedTestPayload {
+  cornerSlug: 'cgpsc' | 'cg-vyapam' | 'state-other-exams' | 'central-exams' | 'teaching-exams';
+  cornerName: string;
   title: string;
-  testType: 'full_test' | 'mock_test' | 'quiz';
-  accessType: 'free' | 'paid';
+  description?: string;
+  testCategory: 'mock_test' | 'full_test' | 'free_test' | 'quiz';
+  isPaid: boolean;
   price: number;
-  duration: number;
+  durationMinutes: number;
   positiveMarks: number;
   negativeMarks: number;
   isPublished: boolean;
 }
 
-export async function getExamCorners() {
-  const { data, error } = await supabase
-    .from('exam_corners')
-    .select('*')
-    .eq('is_active', true)
-    .order('display_order', { ascending: true });
-
-  if (error) throw error;
-  return data ?? [];
-}
-
-export async function getTestsByCorner(cornerId?: string) {
-  let query = supabase
-    .from('tests')
-    .select('*, exam_corners(name, slug)')
-    .eq('is_published', true)
-    .order('created_at', { ascending: false });
-
-  if (cornerId) {
-    query = query.eq('corner_id', cornerId);
+function normalizeCorrectOption(val: string): 'A' | 'B' | 'C' | 'D' {
+  const cleaned = String(val || 'A').trim().toUpperCase();
+  if (['A', 'B', 'C', 'D'].includes(cleaned)) {
+    return cleaned as 'A' | 'B' | 'C' | 'D';
   }
-
-  const { data, error } = await query;
-  if (error) throw error;
-  return data ?? [];
+  if (cleaned === '1') return 'A';
+  if (cleaned === '2') return 'B';
+  if (cleaned === '3') return 'C';
+  if (cleaned === '4') return 'D';
+  return 'A';
 }
 
-export async function createTestWithBulkQuestions(
-  payload: CreateTestPayload,
+export async function createUnifiedTestWithQuestions(
+  payload: CreateUnifiedTestPayload,
   questionsList: BulkQuestionInput[]
 ) {
-  const { data: cornerRow, error: cornerErr } = await supabase
-    .from('exam_corners')
-    .select('id')
-    .eq('name', payload.corner)
-    .single();
+  const effectiveIsPaid = payload.testCategory === 'free_test' ? false : Boolean(payload.isPaid);
+  const effectivePrice = effectiveIsPaid ? Math.max(1, Number(payload.price) || 0) : 0;
 
-  if (cornerErr) throw cornerErr;
+  const insertTestRow: Record<string, unknown> = {
+    title: payload.title.trim(),
+    description:
+      payload.description?.trim() ||
+      `${payload.cornerName} • ${payload.testCategory.replace('_', ' ').toUpperCase()}`,
+    category_slug: payload.cornerSlug,
+    exam_corner: payload.cornerName,
+    test_type: payload.testCategory,
+    is_paid: effectiveIsPaid,
+    price: effectivePrice,
+    duration_minutes: Number(payload.durationMinutes) || 60,
+    positive_marks: Number(payload.positiveMarks) || 1,
+    negative_marks: Number(payload.negativeMarks) || 0,
+    is_published: Boolean(payload.isPublished),
+  };
 
   const { data: createdTest, error: testErr } = await supabase
-    .from('tests')
-    .insert([
-      {
-        corner_id: cornerRow.id,
-        title: payload.title.trim(),
-        test_type: payload.testType,
-        access_type: payload.accessType,
-        price: payload.accessType === 'paid' ? Number(payload.price) : 0,
-        duration_minutes: Number(payload.duration),
-        positive_marks: Number(payload.positiveMarks),
-        negative_marks: Number(payload.negativeMarks),
-        is_published: Boolean(payload.isPublished),
-      },
-    ])
+    .from('exam_tests')
+    .insert([insertTestRow])
     .select()
     .single();
 
-  if (testErr) throw testErr;
+  if (testErr) {
+    throw new Error(`Test save error: ${testErr.message}`);
+  }
 
-  const formattedQuestions = questionsList.map((q) => ({
-    test_id: createdTest.id,
-    question_hi: q.question_hi,
-    question_en: q.question_en ?? null,
-    option_a: q.option_a,
-    option_b: q.option_b,
-    option_c: q.option_c,
-    option_d: q.option_d,
-    correct_option: String(q.correct_option).toUpperCase(),
-    explanation_hi: q.explanation_hi ?? '',
-    explanation_en: q.explanation_en ?? '',
-    subject_tag: q.subject_tag ?? '',
-  }));
+  const formattedQuestions = questionsList.map((q, index) => {
+    const mainQuestion = (q.question_hi || q.question_text || q.question_en || '').trim();
+    const explanationText = (q.explanation_hi || q.explanation || q.explanation_en || '').trim();
 
-  const { error: qErr } = await supabase.from('questions').insert(formattedQuestions);
-  if (qErr) throw qErr;
+    return {
+      test_id: createdTest.id,
+      question_number: index + 1,
+      question_text: mainQuestion,
+      question_hi: q.question_hi?.trim() || mainQuestion,
+      question_en: q.question_en?.trim() || null,
+      option_a: String(q.option_a ?? '').trim(),
+      option_b: String(q.option_b ?? '').trim(),
+      option_c: String(q.option_c ?? '').trim(),
+      option_d: String(q.option_d ?? '').trim(),
+      correct_option: normalizeCorrectOption(q.correct_option),
+      explanation: explanationText,
+      explanation_hi: explanationText,
+      subject: q.subject?.trim() || null,
+      marks: Number(q.marks) || Number(payload.positiveMarks) || 1,
+    };
+  });
+
+  const { error: qErr } = await supabase.from('exam_questions').insert(formattedQuestions);
+
+  if (qErr) {
+    throw new Error(`Questions save error: ${qErr.message}`);
+  }
 
   return createdTest;
-}
-
-export async function getTestQuestions(testId: string) {
-  const { data, error } = await supabase
-    .from('questions')
-    .select('*')
-    .eq('test_id', testId);
-
-  if (error) throw error;
-  return data ?? [];
-}
-
-export async function submitAttemptAndGetRank(params: {
-  userId: string;
-  testId: string;
-  score: number;
-  correctCount: number;
-  wrongCount: number;
-  unattemptedCount: number;
-  answersJson: Record<string, unknown>;
-}) {
-  const { error: insertErr } = await supabase.from('test_attempts').insert([
-    {
-      user_id: params.userId,
-      test_id: params.testId,
-      score: params.score,
-      correct_count: params.correctCount,
-      wrong_count: params.wrongCount,
-      unattempted_count: params.unattemptedCount,
-      answers_json: params.answersJson,
-    },
-  ]);
-
-  if (insertErr) throw insertErr;
-
-  const { data: attempts, error: rankErr } = await supabase
-    .from('test_attempts')
-    .select('user_id, score, submitted_at')
-    .eq('test_id', params.testId)
-    .order('score', { ascending: false })
-    .order('submitted_at', { ascending: true });
-
-  if (rankErr) throw rankErr;
-
-  const list = attempts ?? [];
-  const idx = list.findIndex((item) => item.user_id === params.userId);
-  return {
-    rank: idx >= 0 ? idx + 1 : list.length,
-    totalAttempts: list.length,
-  };
 }
