@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CG Exam Pro — CBT Mock Test & Exam Portal</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --primary-ink: #ffffff;
+      --border: #e2e8f0;
+      --accent: #eff6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Noto Sans Devanagari, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: var(--primary);
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--primary);
+      color: var(--primary-ink);
+      border-color: var(--primary);
+    }
+    main {
+      max-width: 920px;
+      margin: 24px auto;
+      padding: 0 16px;
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 1.4rem;
+    }
+    .hero p {
+      margin: 0 0 14px;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      margin-top: 8px;
+      background: var(--bg);
+    }
+    .option-btn.selected {
+      background: var(--accent);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .status-bar {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">CG Exam Pro</div>
+    <div class="controls">
+      <button id="langBtn" type="button">English</button>
+      <button id="apiPingBtn" class="primary" type="button">Check /api/v1</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <h1 id="heroTitle">छत्तीसगढ़ प्रतियोगी परीक्षा CBT अभ्यास पोर्टल</h1>
+      <p id="heroSubtitle">CGPSC, CG Vyapam और अन्य परीक्षाओं के लिए मोबाइल-फ्रेंडली CBT मॉक टेस्ट व क्विज़ प्लेटफॉर्म।</p>
+      <div class="grid">
+        <div class="card">
+          <strong id="feat1Title">CBT मॉक इंजन</strong>
+          <p id="feat1Desc" class="status-bar">ऑप्शन शफलिंग, नेगेटिव मार्किंग और सेशन सिंक सपोर्ट।</p>
+        </div>
+        <div class="card">
+          <strong id="feat2Title">रैंकिंग व लीडरबोर्ड</strong>
+          <p id="feat2Desc" class="status-bar">रिज़ल्ट जारी होने के बाद पारदर्शी रैंक और परसेंटाइल।</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Sample CBT Question Preview">
+      <div id="qLabel" class="status-bar">डेमो प्रश्न (Sample CBT Question)</div>
+      <h2 id="qPrompt" style="margin: 6px 0 10px; font-size: 1.1rem;">
+        छत्तीसगढ़ राज्य का गठन किस वर्ष हुआ था?
+      </h2>
+      <div id="optionsList">
+        <button class="option-btn" type="button" data-key="A">A. 1 नवंबर 1956</button>
+        <button class="option-btn" type="button" data-key="B">B. 1 नवंबर 2000</button>
+        <button class="option-btn" type="button" data-key="C">C. 9 नवंबर 2000</button>
+        <button class="option-btn" type="button" data-key="D">D. 15 नवंबर 2000</button>
+      </div>
+      <div id="apiStatus" class="status-bar">API Status: Ready</div>
+    </section>
+  </main>
+
+  <script>
+    const i18n = {
+      hi: {
+        toggle: 'English',
+        heroTitle: 'छत्तीसगढ़ प्रतियोगी परीक्षा CBT अभ्यास पोर्टल',
+        heroSubtitle: 'CGPSC, CG Vyapam और अन्य परीक्षाओं के लिए मोबाइल-फ्रेंडली CBT मॉक टेस्ट व क्विज़ प्लेटफॉर्म।',
+        feat1Title: 'CBT मॉक इंजन',
+        feat1Desc: 'ऑप्शन शफलिंग, नेगेटिव मार्किंग और सेशन सिंक सपोर्ट।',
+        feat2Title: 'रैंकिंग व लीडरबोर्ड',
+        feat2Desc: 'रिज़ल्ट जारी होने के बाद पारदर्शी रैंक और परसेंटाइल।',
+        qPrompt: 'छत्तीसगढ़ राज्य का गठन किस वर्ष हुआ था?',
+        opts: {
+          A: 'A. 1 नवंबर 1956',
+          B: 'B. 1 नवंबर 2000',
+          C: 'C. 9 नवंबर 2000',
+          D: 'D. 15 नवंबर 2000'
+        }
+      },
+      en: {
+        toggle: 'हिन्दी',
+        heroTitle: 'Chhattisgarh Competitive Exam CBT Practice Portal',
+        heroSubtitle: 'Mobile-first CBT mock test and quiz portal for CGPSC, CG Vyapam, and state/central exams.',
+        feat1Title: 'CBT Mock Engine',
+        feat1Desc: 'Option shuffling, negative marking, and session sync support.',
+        feat2Title: 'Ranking & Leaderboard',
+        feat2Desc: 'Rank and percentile computation once official results are released.',
+        qPrompt: 'In which year was the state of Chhattisgarh formed?',
+        opts: {
+          A: 'A. 1 November 1956',
+          B: 'B. 1 November 2000',
+          C: 'C. 9 November 2000',
+          D: 'D. 15 November 2000'
+        }
+      }
+    };
+
+    let lang = 'hi';
+    const langBtn = document.getElementById('langBtn');
+    const optionButtons = Array.from(document.querySelectorAll('.option-btn'));
+    const apiPingBtn = document.getElementById('apiPingBtn');
+    const apiStatus = document.getElementById('apiStatus');
+
+    function renderLang() {
+      const t = i18n[lang];
+      document.documentElement.lang = lang;
+      langBtn.textContent = t.toggle;
+      document.getElementById('heroTitle').textContent = t.heroTitle;
+      document.getElementById('heroSubtitle').textContent = t.heroSubtitle;
+      document.getElementById('feat1Title').textContent = t.feat1Title;
+      document.getElementById('feat1Desc').textContent = t.feat1Desc;
+      document.getElementById('feat2Title').textContent = t.feat2Title;
+      document.getElementById('feat2Desc').textContent = t.feat2Desc;
+      document.getElementById('qPrompt').textContent = t.qPrompt;
+      optionButtons.forEach((btn) => {
+        const key = btn.getAttribute('data-key');
+        if (key && t.opts[key]) btn.textContent = t.opts[key];
+      });
+    }
+
+    langBtn.addEventListener('click', () => {
+      lang = lang === 'hi' ? 'en' : 'hi';
+      renderLang();
+    });
+
+    optionButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        optionButtons.forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+      });
+    });
+
+    apiPingBtn.addEventListener('click', async () => {
+      apiStatus.textContent = 'API Status: Checking /api/v1...';
+      try {
+        const res = await fetch('/api/v1');
+        const data = await res.json();
+        apiStatus.textContent = 'API Status (' + res.status + '): ' + JSON.stringify(data);
+      } catch (err) {
+        apiStatus.textContent = 'API Status: Local/static preview (' + (err && err.message ? err.message : 'offline') + ')';
+      }
+    });
+  </script>
+</body>
+</html>
