@@ -10,4 +10,6 @@ export * from './migrationHelpers.js';
 export * from './referenceStore.js';
 export * from './demoSeed.js';
 export * from './smokeCheck.js';
+export * from './smokeRunner.js';
 export * from './adminSeed.js';
+export * from './demoAudit.js';
