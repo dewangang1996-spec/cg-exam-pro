@@ -1,0 +1,129 @@
+import type { QuestionAnswerKey } from '../lib/cbtScoring.js';
+
+export interface AdminTestOverviewItem {
+  testId: string;
+  title: string;
+  category: string;
+  totalQuestions: number;
+  cutoffMarks: number;
+  resultReleased: boolean;
+  totalAttempts: number;
+}
+
+export interface AdminDashboardUiState {
+  activeTab: 'OVERVIEW' | 'QUESTIONS' | 'RESULTS' | 'USERS';
+  searchQuery: string;
+  selectedTestId: string | null;
+  tests: AdminTestOverviewItem[];
+  lastActionStatus: string | null;
+}
+
+export interface QuestionBankAuditSummary {
+  totalQuestions: number;
+  droppedCount: number;
+  negativeMarkingCount: number;
+  missingKeyCount: number;
+  isReadyForPublish: boolean;
+}
+
+export function createInitialAdminDashboardState(
+  tests: readonly AdminTestOverviewItem[] = []
+): AdminDashboardUiState {
+  return {
+    activeTab: 'OVERVIEW',
+    searchQuery: '',
+    selectedTestId: tests.length > 0 ? tests[0].testId : null,
+    tests: [...tests],
+    lastActionStatus: null,
+  };
+}
+
+export function setResultReleaseFlag(
+  state: AdminDashboardUiState,
+  testId: string,
+  released: boolean
+): AdminDashboardUiState {
+  let found = false;
+  const updatedTests = state.tests.map((item) => {
+    if (item.testId === testId) {
+      found = true;
+      return {
+        ...item,
+        resultReleased: released,
+      };
+    }
+    return item;
+  });
+
+  if (!found) {
+    throw new Error(`TEST_NOT_FOUND: testId=${testId}`);
+  }
+
+  return {
+    ...state,
+    tests: updatedTests,
+    lastActionStatus: released
+      ? `Result released for ${testId}`
+      : `Result withheld for ${testId}`,
+  };
+}
+
+export function filterTestsByQuery(
+  tests: readonly AdminTestOverviewItem[],
+  query: string
+): AdminTestOverviewItem[] {
+  const normalized = query.trim().toLowerCase();
+  if (normalized.length === 0) {
+    return [...tests];
+  }
+  return tests.filter(
+    (t) =>
+      t.testId.toLowerCase().includes(normalized) ||
+      t.title.toLowerCase().includes(normalized) ||
+      t.category.toLowerCase().includes(normalized)
+  );
+}
+
+export function auditQuestionBankForPublish(
+  questions: readonly QuestionAnswerKey[]
+): QuestionBankAuditSummary {
+  let droppedCount = 0;
+  let negativeMarkingCount = 0;
+  let missingKeyCount = 0;
+
+  for (const q of questions) {
+    if (q.isDropped === true) {
+      droppedCount += 1;
+    }
+    if (q.negativeMarks !== 0) {
+      negativeMarkingCount += 1;
+    }
+
+    if (q.questionType === 'NUMERICAL') {
+      if (
+        !q.numericalRange ||
+        !Number.isFinite(q.numericalRange.minInclusive) ||
+        !Number.isFinite(q.numericalRange.maxInclusive) ||
+        q.numericalRange.minInclusive > q.numericalRange.maxInclusive
+      ) {
+        missingKeyCount += 1;
+      }
+    } else if (q.questionType === 'FILL_IN_BLANK') {
+      if (!q.exactTextAnswers || q.exactTextAnswers.length === 0) {
+        missingKeyCount += 1;
+      }
+    } else {
+      if (!q.correctKeys || q.correctKeys.length === 0) {
+        missingKeyCount += 1;
+      }
+    }
+  }
+
+  return {
+    totalQuestions: questions.length,
+    droppedCount,
+    negativeMarkingCount,
+    missingKeyCount,
+    isReadyForPublish: questions.length > 0 && missingKeyCount === 0,
+  };
+}
