@@ -17,3 +17,4 @@ export * from './testBundleValidator.js';
 export * from './safeTestRegistrar.js';
 export * from './batchTestRegistrar.js';
 export * from './repoCleanupGuide.js';
+export * from './releaseChecklist.js';
