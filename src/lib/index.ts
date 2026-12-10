@@ -26,3 +26,4 @@ export * from './leaderboardHelper.js';
 export * from './adminAuditHelper.js';
 export * from './studentStatsHelper.js';
 export * from './negativeMarkingHelper.js';
+export * from './syllabusTagHelper.js';
