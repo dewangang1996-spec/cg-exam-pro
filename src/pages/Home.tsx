@@ -9,11 +9,11 @@ import AdSlot from '../components/AdSlot';
 export const TEST_SELECT = '*, exam_questions(count)';
 
 const EXAM_CORNERS = [
-  { slug: 'cgpsc', name: 'CGPSC', emoji: '🏛️', description: 'राज्य सेवा, प्रीलिम्स व अन्य CGPSC परीक्षाएं' },
-  { slug: 'cg-vyapam', name: 'CG Vyapam', emoji: '📝', description: 'पटवारी, छात्रावास अधीक्षक, RI व अन्य भर्ती' },
-  { slug: 'state-other-exams', name: 'State Other Exams', emoji: '🛡️', description: 'अन्य राज्य परीक्षाएं व विभागीय भर्तियां' },
-  { slug: 'central-exams', name: 'Central Exams', emoji: '🇮🇳', description: 'SSC, Railway, Banking व केंद्र स्तरीय परीक्षाएं' },
-  { slug: 'teaching-exams', name: 'Teaching Exams', emoji: '📚', description: 'CG TET, CTET, सहायक शिक्षक व शिक्षक भर्ती' },
+  { slug: 'cgpsc', name: 'CGPSC', emoji: '🏛️', desc: 'राज्य सेवा व अन्य परीक्षाएं' },
+  { slug: 'cg-vyapam', name: 'CG Vyapam', emoji: '📝', desc: 'पटवारी, छात्रावास अधीक्षक व भर्ती' },
+  { slug: 'state-other-exams', name: 'State Other Exams', emoji: '🛡️', desc: 'अन्य राज्य स्तरीय परीक्षाएं' },
+  { slug: 'central-exams', name: 'Central Exams', emoji: '🇮🇳', desc: 'SSC, Railway, Banking आदि' },
+  { slug: 'teaching-exams', name: 'Teaching Exams', emoji: '📚', desc: 'TET, CTET, शिक्षक भर्ती' },
 ];
 
 export default function Home() {
@@ -83,7 +83,7 @@ export default function Home() {
       <section>
         <div className="flex items-end justify-between mb-4">
           <h2 className="text-2xl font-bold">परीक्षा कॉर्नर</h2>
-          <a href="#/exams" className="text-sm font-semibold text-brand-600 dark:text-brand-100 inline-flex items-center gap-1">सभी कॉर्नर <ArrowRight className="w-4 h-4" /></a>
+          <a href="#/exams" className="text-sm font-semibold text-brand-600 dark:text-brand-100 inline-flex items-center gap-1">सभी टेस्ट <ArrowRight className="w-4 h-4" /></a>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
           {EXAM_CORNERS.map((corner) => (
@@ -97,7 +97,7 @@ export default function Home() {
                 {corner.name}
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
-                {corner.description}
+                {corner.desc}
               </p>
             </a>
           ))}
