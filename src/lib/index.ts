@@ -18,3 +18,4 @@ export * from './safeTestRegistrar.js';
 export * from './batchTestRegistrar.js';
 export * from './repoCleanupGuide.js';
 export * from './releaseChecklist.js';
+export * from './liveVerifyHelper.js';
