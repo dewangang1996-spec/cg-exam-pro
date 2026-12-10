@@ -136,6 +136,7 @@
       <button id="langBtn" type="button">English</button>
       <button id="startAttemptBtn" class="primary" type="button">Start Demo Attempt</button>
       <button id="loadLbBtn" type="button">Leaderboard</button>
+      <button id="smokeBtn" type="button">Live Smoke Test</button>
     </div>
   </header>
 
@@ -158,7 +159,7 @@
         <button id="submitBtn" class="primary" type="button">Submit Attempt</button>
       </div>
       <div id="apiStatus" class="status-bar">Status: Ready</div>
-      <pre id="outputBox">{ "info": "Click Start Demo Attempt to fetch shuffled questions from /api/v1" }</pre>
+      <pre id="outputBox">{ "info": "Click Start Demo Attempt or Live Smoke Test to verify /api/v1" }</pre>
     </section>
 
     <section class="card" aria-label="Admin Catalog & Audit Summary">
@@ -223,6 +224,7 @@
     const langBtn = document.getElementById('langBtn');
     const startAttemptBtn = document.getElementById('startAttemptBtn');
     const loadLbBtn = document.getElementById('loadLbBtn');
+    const smokeBtn = document.getElementById('smokeBtn');
     const prevBtn = document.getElementById('prevBtn');
     const nextBtn = document.getElementById('nextBtn');
     const syncBtn = document.getElementById('syncBtn');
@@ -388,6 +390,43 @@
         outputBox.textContent = JSON.stringify(out.json, null, 2);
       } catch (err) {
         apiStatus.textContent = 'Status: Error loading leaderboard';
+        outputBox.textContent = String(err);
+      }
+    });
+
+    smokeBtn.addEventListener('click', async () => {
+      const smokeAttemptId = 'att_live_smoke_' + Date.now();
+      apiStatus.textContent = 'Status: Running live smoke test...';
+      try {
+        const st = await callApi('/api/v1/attempts/start', 'POST', {
+          attemptId: smokeAttemptId,
+          userId: 'user_live_smoke',
+          testId: 'cg-demo-1',
+          deviceId: 'web_smoke_runner',
+        });
+        const ep = (st.json && st.json.data && st.json.data.sessionEpoch) || 1;
+        const sy = await callApi('/api/v1/attempts/' + encodeURIComponent(smokeAttemptId) + '/sync', 'POST', {
+          sessionEpoch: ep,
+          deviceId: 'web_smoke_runner',
+          answers: [{ questionId: 'q_cg_1', selectedKeys: ['B'], clientSeq: 1 }],
+        });
+        const sb = await callApi('/api/v1/attempts/' + encodeURIComponent(smokeAttemptId) + '/submit', 'POST', {
+          sessionEpoch: ep,
+          deviceId: 'web_smoke_runner',
+        });
+        const lb = await callApi('/api/v1/leaderboards/cg-demo-1', 'GET');
+
+        const summary = {
+          startStatus: st.status,
+          syncStatus: sy.status,
+          submitStatus: sb.status,
+          leaderboardStatus: lb.status,
+          submittedScore: sb.json && sb.json.data ? sb.json.data.totalScore : null,
+        };
+        apiStatus.textContent = 'Status: Live smoke test complete (score=' + summary.submittedScore + ')';
+        outputBox.textContent = JSON.stringify(summary, null, 2);
+      } catch (err) {
+        apiStatus.textContent = 'Status: Live smoke test error';
         outputBox.textContent = String(err);
       }
     });
